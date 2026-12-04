@@ -1,11 +1,11 @@
 ---
 paths:
-  - "kravein/jobs.py"
-  - "kravein/routines.py"
-  - "kravein/delivery.py"
-  - "kravein/timeutil.py"
-  - "kravein/skills/schedule.py"
-  - "kravein/skills/routines.py"
+  - "kraveil/jobs.py"
+  - "kraveil/routines.py"
+  - "kraveil/delivery.py"
+  - "kraveil/timeutil.py"
+  - "kraveil/skills/schedule.py"
+  - "kraveil/skills/routines.py"
   - "systemd/**"
 ---
 
@@ -21,11 +21,11 @@ reports the run as failed.
 
 **Check pid identity, not just liveness, before trusting a recorded pid.** Linux recycles pids, so
 `os.kill(pid, 0)` on a number recorded an hour ago can succeed against something entirely
-unrelated. `jobs._pid_alive()` reads `/proc/<pid>/cmdline` and requires "kravein" in it; otherwise
+unrelated. `jobs._pid_alive()` reads `/proc/<pid>/cmdline` and requires "kraveil" in it; otherwise
 a crashed runner leaves its job pinned in `running` for ever — never reaped, never retried, and
 invisible unless somebody reads the store by hand.
 
-**The tick must not import the agent.** A systemd timer runs `python -m kravein.jobs tick` every
+**The tick must not import the agent.** A systemd timer runs `python -m kraveil.jobs tick` every
 minute. Routing that through `cli.py` costs ~250ms because that module imports the Agent, the LLM
 facade and the registry at import time; the dedicated entry point costs ~50ms and pulls the heavy
 machinery in only once a job is due. Measured, and asserted by a test that fails if anything heavy

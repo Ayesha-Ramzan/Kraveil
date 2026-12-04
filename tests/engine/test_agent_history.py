@@ -11,9 +11,9 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from kravein import agent as agent_mod  # noqa: E402
-from kravein import audit, config, llm, registry  # noqa: E402
-from kravein.agents import history  # noqa: E402
+from kraveil import agent as agent_mod  # noqa: E402
+from kraveil import audit, config, llm, registry  # noqa: E402
+from kraveil.agents import history  # noqa: E402
 from conftest import _agent_with  # noqa: E402
 
 
@@ -132,7 +132,7 @@ def test_concurrent_agents_on_different_threads():
 
     def run(n):
         try:
-            from kravein.agent import Agent
+            from kraveil.agent import Agent
             Agent(source="test", thread_id=f"c{n}").ask(f"q{n}")
         except Exception as exc:                                # pragma: no cover
             errors.append(exc)

@@ -9,8 +9,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from kravein import audit, config, live  # noqa: E402
-from kravein.live import LiveSession, NetworkAudio  # noqa: E402
+from kraveil import audit, config, live  # noqa: E402
+from kraveil.live import LiveSession, NetworkAudio  # noqa: E402
 
 M31 = "models/gemini-3.1-flash-live-preview"
 M25 = "models/gemini-2.5-flash-native-audio-preview-12-2025"
@@ -21,7 +21,7 @@ M25L = "models/gemini-2.5-flash-native-audio-latest"
 def tried(monkeypatch):
     """Record each model `run()` connects to; `fail[model]` makes that one raise."""
     monkeypatch.setattr(audit, "record", lambda *a, **k: None)
-    monkeypatch.setattr(config, "STATE_DIR", Path("/nonexistent-kravein-test"))
+    monkeypatch.setattr(config, "STATE_DIR", Path("/nonexistent-kraveil-test"))
     state = type("S", (), {"models": [], "fail": {}})()
 
     async def main(self):

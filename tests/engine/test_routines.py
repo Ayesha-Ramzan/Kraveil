@@ -14,8 +14,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from kravein import llm, registry, safety  # noqa: E402,F401
-from kravein.safety import Danger  # noqa: E402,F401
+from kraveil import llm, registry, safety  # noqa: E402,F401
+from kraveil.safety import Danger  # noqa: E402,F401
 from conftest import _at, _morning, _states, habits  # noqa: E402,F401
 
 
@@ -341,11 +341,11 @@ def test_the_routine_pass_imports_nothing_heavy(habits):
 
     code = (
         "import sys\n"
-        "from kravein import routines\n"
+        "from kraveil import routines\n"
         "routines.tick()\n"
         "heavy = sorted(m for m in sys.modules if m.startswith(("
-        "'kravein.agent','kravein.llm','kravein.registry','kravein.cline',"
-        "'kravein.jobs','google','requests','fastapi','urllib.request')))\n"
+        "'kraveil.agent','kraveil.llm','kraveil.registry','kraveil.cline',"
+        "'kraveil.jobs','google','requests','fastapi','urllib.request')))\n"
         "print('HEAVY:' + ','.join(heavy))\n"
     )
     out = subprocess.run(
@@ -372,7 +372,7 @@ def test_a_steady_state_pass_does_not_load_the_timezone_database(habits, tmp_pat
                XDG_CONFIG_HOME=str(tmp_path / "cfg"),
                XDG_DATA_HOME=str(tmp_path / "data"))
     setup = (
-        "from kravein import routines\n"
+        "from kraveil import routines\n"
         "r = routines.add_routine('Morning', tz_name='Asia/Karachi')\n"
         "routines.add_step(r['id'], label='Wake', at='23:30')\n"
         "routines.tick()\n"
@@ -382,7 +382,7 @@ def test_a_steady_state_pass_does_not_load_the_timezone_database(habits, tmp_pat
     out = subprocess.run(
         [sys.executable, "-c",
          "import sys\n"
-         "from kravein import routines\n"
+         "from kraveil import routines\n"
          "routines.tick()\n"
          "print('TZ:' + ('yes' if 'zoneinfo' in sys.modules else 'no'))\n"],
         env=env, capture_output=True, text=True, timeout=60,

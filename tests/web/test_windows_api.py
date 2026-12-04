@@ -3,8 +3,8 @@ panel can target one of several same-app windows."""
 
 from __future__ import annotations
 
-from kravein import webauth
-from kravein.platform import desktop
+from kraveil import webauth
+from kraveil.platform import desktop
 
 TOKEN = "test-token-windows"
 
@@ -28,7 +28,7 @@ class _Backend:
 def test_snapshot_has_id_and_cwd(monkeypatch):
     from fastapi.testclient import TestClient
 
-    from kravein.server import create_app
+    from kraveil.server import create_app
 
     webauth.clear_lan_hosts()
     monkeypatch.setattr(desktop, "backend", lambda: _Backend())

@@ -9,8 +9,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from kravein import audit, live  # noqa: E402
-from kravein.live import LiveSession, NetworkAudio  # noqa: E402
+from kraveil import audit, live  # noqa: E402
+from kraveil.live import LiveSession, NetworkAudio  # noqa: E402
 from test_live_audio import _run_in_thread, _wait, backend  # noqa: E402,F401
 from test_live_turns import _speak_script  # noqa: E402
 
@@ -43,7 +43,7 @@ def _run(backend, monkeypatch, text):
 
 @pytest.mark.parametrize("name", list(SCRIPTS))
 def test_foreign_script_goes_through_llm_english(backend, monkeypatch, name):
-    from kravein import llm
+    from kraveil import llm
 
     monkeypatch.setattr(llm, "client", lambda: type("C", (), {
         "chat": lambda self, prompt, **k: "Here is Anti Gravity IDE installed."})())
@@ -54,8 +54,8 @@ def test_foreign_script_goes_through_llm_english(backend, monkeypatch, name):
 
 
 def test_llm_failure_shows_nothing_foreign(backend, monkeypatch):
-    from kravein import llm
-    from kravein.platform import stt
+    from kraveil import llm
+    from kraveil.platform import stt
 
     def boom():
         raise RuntimeError("down")
@@ -70,7 +70,7 @@ def test_llm_failure_shows_nothing_foreign(backend, monkeypatch):
 
 def _forbid_stt(monkeypatch):
     """The Live path must never touch Whisper (#192)."""
-    from kravein.platform import stt
+    from kraveil.platform import stt
 
     def boom(*a, **k):
         raise AssertionError("Live voice touched stt/Whisper")
@@ -82,7 +82,7 @@ def _forbid_stt(monkeypatch):
 
 
 def _run3(backend, monkeypatch, script, listens):
-    from kravein import llm
+    from kraveil import llm
 
     events: list[tuple[str, str, dict]] = []
     monkeypatch.setattr(audit, "record", lambda *a, **k: None)

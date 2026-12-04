@@ -1,9 +1,9 @@
 ---
 paths:
   - "web/**"
-  - "kravein/server.py"
-  - "kravein/events.py"
-  - "kravein/webauth.py"
+  - "kraveil/server.py"
+  - "kraveil/events.py"
+  - "kraveil/webauth.py"
   - "tools/check_layout.py"
 ---
 
@@ -41,7 +41,7 @@ content wrapper (`min-h-0 flex-1 overflow-y-auto`), once, so every current and f
 inherits it. `tools/check_layout.py` walks every view and fails if anything overflows with nothing
 able to scroll it — there is no JS test runner here, so that script is the only thing watching.
 
-**A stale bundle will make a correct fix look broken.** Kravein's Playwright profile is
+**A stale bundle will make a correct fix look broken.** Kraveil's Playwright profile is
 persistent and caches `index.html`, so re-measuring after a rebuild reported the identical numbers
 and the layout fix looked like a no-op. Always cache-bust (`?r=<time>`) when verifying a frontend
 change in that browser.
@@ -51,7 +51,7 @@ the worker, so without `deny_pending()` the stop does nothing visible until the 
 Denial is the only safe resolution: a cancelled request must not go on to perform the action it
 was waiting to be allowed to do.
 
-**LAN exposure allows IP literals, never hostnames.** `kravein serve --lan` extends the Host and
+**LAN exposure allows IP literals, never hostnames.** `kraveil serve --lan` extends the Host and
 Origin allowlist with the literal address being served and nothing else, which is what keeps the
 DNS-rebinding defence intact — a rebound name still arrives carrying the attacker's hostname.
 Verified against a real LAN bind: a **valid token** with `Host: evil.example.com` is still
@@ -67,7 +67,7 @@ its side panel are gone. Two things made this work: the user's message is create
 question after the answer it prompted; and `listening` is the turn boundary, which both pipelines
 emit even though local sends it before the next utterance and live sends it after `turn_complete`.
 Session chatter ("connecting to…", "ended") is *not* conversation and stays in a status line —
-folding it into the transcript would render infrastructure as something Kravein said.
+folding it into the transcript would render infrastructure as something Kraveil said.
 
 **Client-side voice turn ids must not be `v…`.** The server already uses that prefix for the voice
 confirmer's `session.turn_id`. They are unrelated namespaces that would silently collide, so

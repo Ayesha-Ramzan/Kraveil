@@ -14,8 +14,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from kravein import llm, registry, safety  # noqa: E402,F401
-from kravein.safety import Danger  # noqa: E402,F401
+from kraveil import llm, registry, safety  # noqa: E402,F401
+from kraveil.safety import Danger  # noqa: E402,F401
 
 
 # Spotify URIs
@@ -28,13 +28,13 @@ from kravein.safety import Danger  # noqa: E402,F401
     ("spotify:playlist:abc", "spotify:playlist:abc"),
 ])
 def test_spotify_uri_mapping(ask, uri):
-    from kravein.skills.media import _spotify_uri
+    from kraveil.skills.media import _spotify_uri
 
     assert _spotify_uri(ask) == uri
 
 
 def test_spotify_free_text_becomes_a_search():
-    from kravein.skills.media import _spotify_uri
+    from kraveil.skills.media import _spotify_uri
 
     assert _spotify_uri("lo-fi beats").startswith("spotify:search:")
 
@@ -53,7 +53,7 @@ def test_playerctl_calls_use_a_utf8_locale():
     """
     import inspect
 
-    from kravein.platform import audio
+    from kraveil.platform import audio
 
     source = inspect.getsource(audio)
     assert '_UTF8' in source
@@ -72,13 +72,13 @@ def test_playerctl_calls_use_a_utf8_locale():
 ])
 def test_spotify_views_are_reachable_as_uris(ask, uri):
     """Sidebar navigation without touching the GUI."""
-    from kravein.skills.media import _spotify_uri
+    from kraveil.skills.media import _spotify_uri
 
     assert _spotify_uri(ask) == uri
 
 
 def test_rename_keeps_the_file_in_place(tmp_path):
-    from kravein.skills import filemanager as fm
+    from kraveil.skills import filemanager as fm
 
     target = tmp_path / "notes.txt"
     target.write_text("hi")
@@ -90,7 +90,7 @@ def test_rename_keeps_the_file_in_place(tmp_path):
 
 
 def test_rename_refuses_a_path_as_a_name(tmp_path):
-    from kravein.skills import filemanager as fm
+    from kraveil.skills import filemanager as fm
 
     target = tmp_path / "notes.txt"
     target.write_text("hi")
@@ -100,7 +100,7 @@ def test_rename_refuses_a_path_as_a_name(tmp_path):
 
 
 def test_rename_refuses_to_overwrite(tmp_path):
-    from kravein.skills import filemanager as fm
+    from kraveil.skills import filemanager as fm
 
     (tmp_path / "a.txt").write_text("a")
     (tmp_path / "b.txt").write_text("b")
@@ -114,10 +114,10 @@ def test_file_manager_only_replaces_a_window_it_opened(monkeypatch):
     """Navigating must not accumulate windows, and must not kill a stranger's.
 
     Dolphin opens a new window per invocation and exposes no D-Bus method to
-    retarget one, so Kravein replaces the window it opened — identified by pid
+    retarget one, so Kraveil replaces the window it opened — identified by pid
     *and* verified by command line, so a reused pid is left alone.
     """
-    from kravein.skills import filemanager as fm
+    from kraveil.skills import filemanager as fm
 
     killed = []
 

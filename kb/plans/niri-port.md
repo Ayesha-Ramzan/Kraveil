@@ -6,7 +6,7 @@ updated: 2026-10-29
 
 # Port to the second machine (Arch + niri + Noctalia)
 
-Owner request 2026-10-29: make Kravein work on a second laptop running niri with the Noctalia shell.
+Owner request 2026-10-29: make Kraveil work on a second laptop running niri with the Noctalia shell.
 
 ## Rules (owner, 2026-10-29) — read before any ssh
 - Access: `ssh kravein-new` (key auth, alias in ~/.ssh/config). Remote login shell is **fish**: run commands as `ssh kravein-new 'bash -lc "..."'` or `ssh kravein-new 'bash -s' <<'EOF' ... EOF`.

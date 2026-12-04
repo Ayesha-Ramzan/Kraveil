@@ -14,15 +14,15 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from kravein import llm, registry, safety  # noqa: E402,F401
-from kravein.safety import Danger  # noqa: E402,F401
+from kraveil import llm, registry, safety  # noqa: E402,F401
+from kraveil.safety import Danger  # noqa: E402,F401
 
 
 # Gentle scroll
 # ---------------------------------------------------------------------------
 
 def test_parse_rate_accepts_numbers_and_words():
-    from kravein import gentle
+    from kraveil import gentle
 
     assert gentle.parse_rate("2") == (2.0, "")
     assert gentle.parse_rate(3) == (3.0, "")
@@ -43,7 +43,7 @@ def test_gentle_scroll_refuses_a_page_with_nothing_to_scroll(monkeypatch):
     because the scrollable element was only chosen inside the animation frame
     loop — after the return value the caller checks had been built.
     """
-    from kravein import gentle
+    from kraveil import gentle
 
     monkeypatch.setattr(gentle, "_apply_to_page", lambda rate, direction: {"found": False})
     monkeypatch.setattr(gentle, "_cancel_page", lambda: None)
@@ -56,7 +56,7 @@ def test_gentle_scroll_refuses_a_page_with_nothing_to_scroll(monkeypatch):
 
 
 def test_gentle_scroll_stop_is_safe_when_nothing_is_running():
-    from kravein import gentle
+    from kraveil import gentle
 
     gentle.stop()
     assert gentle.stop() == ""
@@ -65,8 +65,8 @@ def test_gentle_scroll_stop_is_safe_when_nothing_is_running():
 
 def test_gentle_scroll_refuses_an_ambiguous_window(monkeypatch):
     """Same rule as close_window: three matches means refuse and list them."""
-    from kravein.skills import gentle as skill
-    from kravein.skills import windows as win
+    from kraveil.skills import gentle as skill
+    from kraveil.skills import windows as win
 
     def _ambiguous(query, workspace):
         raise win.AmbiguousTarget("3 windows match 'foot'; say which one.")
@@ -78,11 +78,11 @@ def test_gentle_scroll_refuses_an_ambiguous_window(monkeypatch):
     assert "3 windows match" in message
 
 
-def test_gentle_scroll_refuses_kraveins_own_window(monkeypatch):
+def test_gentle_scroll_refuses_kraveils_own_window(monkeypatch):
     """Parking the pointer on the assistant's own terminal helps nobody."""
     import os
 
-    from kravein.skills import gentle as skill
+    from kraveil.skills import gentle as skill
 
     window = _StubWindow(pid=os.getpid())
     monkeypatch.setattr(skill, "_resolve_one", lambda q, w: window)
@@ -94,7 +94,7 @@ def test_gentle_scroll_refuses_kraveins_own_window(monkeypatch):
 
 def test_gentle_scroll_sends_nothing_when_focus_does_not_land(monkeypatch):
     """Wheel events follow the pointer, so an unfocused target is a hazard."""
-    from kravein.skills import gentle as skill
+    from kraveil.skills import gentle as skill
 
     window = _StubWindow(pid=999999)
     monkeypatch.setattr(skill, "_resolve_one", lambda q, w: window)
@@ -116,12 +116,12 @@ def test_place_pointer_raises_when_the_pointer_did_not_land(monkeypatch):
     Believing it is how wheel events end up scrolling a window nobody asked
     about, so the position is read back and a miss is an error.
     """
-    from kravein.platform import inputs
+    from kraveil.platform import inputs
 
     monkeypatch.setattr(inputs, "move_mouse", lambda x, y, absolute=True: "ok")
     monkeypatch.setattr(inputs, "pointer_position", lambda: (1364, 766))
 
-    from kravein.platform import desktop
+    from kraveil.platform import desktop
 
     monkeypatch.setattr(desktop, "backend", lambda: _StubBackend())
 
@@ -131,7 +131,7 @@ def test_place_pointer_raises_when_the_pointer_did_not_land(monkeypatch):
 
 def test_param_docs_keep_wrapped_lines():
     """A wrapped Args: description used to be cut off mid-sentence."""
-    from kravein.registry import _parse_param_docs
+    from kraveil.registry import _parse_param_docs
 
     doc = (
         "Do a thing.\n\n"

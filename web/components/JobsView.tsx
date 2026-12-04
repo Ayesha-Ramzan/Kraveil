@@ -192,7 +192,7 @@ function TimerBanner({ active }: { active: boolean }) {
       <strong>Nothing below will fire.</strong> The scheduled-jobs timer is not
       running, so jobs are only being stored, never executed.
       <pre className="mt-2 overflow-x-auto font-[family-name:var(--font-mono)] text-[length:var(--text-xs)]">
-        systemctl --user enable --now kravein-jobs.timer
+        systemctl --user enable --now kraveil-jobs.timer
       </pre>
     </div>
   );

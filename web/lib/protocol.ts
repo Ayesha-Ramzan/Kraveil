@@ -1,5 +1,5 @@
 /**
- * The wire protocol, mirrored from `kravein/events.py` and `kravein/server.py`.
+ * The wire protocol, mirrored from `kraveil/events.py` and `kraveil/server.py`.
  *
  * Kept as a discriminated union on `t` so adding a frame server-side and
  * forgetting to handle it here is a compile error, not a silent no-op.

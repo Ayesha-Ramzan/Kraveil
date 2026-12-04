@@ -14,8 +14,8 @@ import anthropic
 import httpx2
 import pytest
 
-from kravein import audit, config, llm
-from kravein.agents import history
+from kraveil import audit, config, llm
+from kraveil.agents import history
 from test_model_roles import MSG, facade, settings  # noqa: F401  (fixture)
 
 KEY = "sk-ant-SECRET-abcdef"
@@ -80,11 +80,11 @@ def status_error(cls, status, message, headers=None):
 
 def test_text_reply_and_request_shape(claude):
     fake = claude.install(response(text("Hello"), text(" there")))
-    reply = claude.complete(MSG, system="You are Kravein.", model="claude-haiku-5-5")
+    reply = claude.complete(MSG, system="You are Kraveil.", model="claude-haiku-5-5")
     assert reply.text == "Hello there" and reply.provider == "anthropic" and not reply.tool_calls
     sent = fake.sent[0]
     assert sent["model"] == "claude-haiku-5-5" and sent["max_tokens"] == 16000
-    assert sent["system"] == [{"type": "text", "text": "You are Kravein.",
+    assert sent["system"] == [{"type": "text", "text": "You are Kraveil.",
                                "cache_control": {"type": "ephemeral"}}]
     assert "tool_choice" not in sent and "temperature" not in sent
     assert sent["thinking"] == {"type": "adaptive",

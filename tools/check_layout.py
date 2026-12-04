@@ -3,7 +3,7 @@
 
 There is no JS test runner in this project, so a layout regression has nothing
 watching it. This is the cheapest thing that does: drive the real UI in
-Kravein's own browser, walk every view, and report any whose content overflows
+Kraveil's own browser, walk every view, and report any whose content overflows
 with nothing able to scroll it.
 
 That bug shipped once already — five screens clipped, with over 1,000px of the
@@ -14,7 +14,7 @@ into `<main>`, which is `overflow-hidden`.
 
     .venv/bin/python tools/check_layout.py
 
-Needs `kravein serve` running. Exits non-zero if anything clips, so it can gate
+Needs `kraveil serve` running. Exits non-zero if anything clips, so it can gate
 a commit.
 """
 
@@ -23,8 +23,8 @@ from __future__ import annotations
 import sys
 import time
 
-from kravein import webauth
-from kravein.platform import browser
+from kraveil import webauth
+from kraveil.platform import browser
 
 VIEWS = (
     "console", "schedule", "habits", "system", "windows", "files", "apps",
@@ -55,7 +55,7 @@ PROBE = """
 def main(width: int = 1280, height: int = 700) -> int:
     token = webauth.read_token()
     if not token:
-        print("No web token — start `kravein serve` first.", file=sys.stderr)
+        print("No web token — start `kraveil serve` first.", file=sys.stderr)
         return 2
 
     def run(context):

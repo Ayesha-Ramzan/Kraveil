@@ -10,7 +10,7 @@ import threading
 
 import pytest
 
-from kravein import agent as agent_mod, audit, config, registry, toolselect
+from kraveil import agent as agent_mod, audit, config, registry, toolselect
 
 
 def _names(decls):

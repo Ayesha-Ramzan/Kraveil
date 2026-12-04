@@ -4,7 +4,7 @@ owner: orchestrator
 updated: 2026-10-22
 ---
 
-# Kravein knowledge base
+# Kraveil knowledge base
 
 - Process: [[how-the-team-works]] · protocol `.claude/rules/team-protocol.md` · roster `.claude/team/roster.json`
 - State: [[project-state]] (imported into every session) · [[orchestrator-handoff]] (read after compaction)

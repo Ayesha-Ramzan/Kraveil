@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from kravein import registry, safety
-from kravein.skills import files
+from kraveil import registry, safety
+from kraveil.skills import files
 
 
 @pytest.fixture
@@ -59,7 +59,7 @@ def test_edit_keeps_crlf_and_mode(tmp_path, enforced):
     files.edit_file(str(f), "b", "c")
     assert f.read_bytes() == b"a\r\nc\r\n"
     assert f.stat().st_mode & 0o777 == 0o755
-    assert not list(tmp_path.glob(".*kravein-edit"))
+    assert not list(tmp_path.glob(".*kraveil-edit"))
 
 
 def test_edit_refuses_missing_file_and_binary(tmp_path, enforced):
@@ -115,31 +115,31 @@ def test_search_rejects_bad_input(tmp_path):
 
 @pytest.fixture
 def home(tmp_path, monkeypatch):
-    """A fake home with Kravein dirs, so sensitive classes are testable."""
+    """A fake home with Kraveil dirs, so sensitive classes are testable."""
     h = tmp_path / "home"
     h.mkdir()
     monkeypatch.setattr(safety.Path, "home", classmethod(lambda cls: h))
-    from kravein import config
-    for name, sub in (("CONFIG_DIR", ".config/kravein"), ("STATE_DIR", ".local/state/kravein"),
-                      ("DATA_DIR", ".local/share/kravein")):
+    from kraveil import config
+    for name, sub in (("CONFIG_DIR", ".config/kraveil"), ("STATE_DIR", ".local/state/kraveil"),
+                      ("DATA_DIR", ".local/share/kraveil")):
         d = h / sub
         d.mkdir(parents=True)
         monkeypatch.setattr(config, name, d)
-    ws = h / ".local/share/kravein/workspace"
+    ws = h / ".local/share/kraveil/workspace"
     ws.mkdir()
     monkeypatch.setattr(config, "WORKSPACE_DIR", ws)
     return h
 
 
-@pytest.mark.parametrize("rel", [".config/kravein/api_keys.json", ".local/state/kravein/x",
-                                 ".local/share/kravein/memory.json"])
-def test_kravein_own_dirs_are_blocked_for_writes(home, rel):
+@pytest.mark.parametrize("rel", [".config/kraveil/api_keys.json", ".local/state/kraveil/x",
+                                 ".local/share/kraveil/memory.json"])
+def test_kraveil_own_dirs_are_blocked_for_writes(home, rel):
     v = safety.check_path(home / rel, write=True)
     assert v.blocked and safety.sensitive_kind(home / rel) == "blocked"
 
 
-def test_kravein_workspace_is_still_writable(home):
-    v = safety.check_path(home / ".local/share/kravein/workspace/a.txt", write=True)
+def test_kraveil_workspace_is_still_writable(home):
+    v = safety.check_path(home / ".local/share/kraveil/workspace/a.txt", write=True)
     assert not v.blocked and v.danger < safety.Danger.DESTRUCTIVE
 
 
@@ -164,8 +164,8 @@ def test_edit_in_sensitive_location_is_destructive_and_blocked_one_refuses(home,
     assert enforced[0][0].danger >= safety.Danger.DESTRUCTIVE
 
 
-def test_edit_of_kravein_private_file_is_refused_before_reading(home):
-    keys = home / ".config/kravein/api_keys.json"
+def test_edit_of_kraveil_private_file_is_refused_before_reading(home):
+    keys = home / ".config/kraveil/api_keys.json"
     keys.write_text('{"k": "v"}' + " " * 100)
     with pytest.raises(safety.SafetyError):
         files.edit_file(str(keys), '"v"', '"w"')
@@ -206,7 +206,7 @@ def test_search_refuses_sensitive_roots_and_skips_secret_files(home):
     (home / ".ssh").mkdir()
     (home / ".ssh" / "id_rsa").write_text("needle")
     assert "Refused" in files.search_text("needle", str(home / ".ssh"))
-    assert "Refused" in files.search_text("needle", str(home / ".config/kravein"))
+    assert "Refused" in files.search_text("needle", str(home / ".config/kraveil"))
     proj = home / "proj"
     proj.mkdir()
     for n in ("key.pem", "id_ed25519", "api_keys.json", ".env", "ok.txt", "prod.key"):

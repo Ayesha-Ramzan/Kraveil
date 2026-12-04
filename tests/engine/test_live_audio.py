@@ -13,8 +13,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from kravein import config, live  # noqa: E402
-from kravein.live import Control, LiveSession, NetworkAudio  # noqa: E402
+from kraveil import config, live  # noqa: E402
+from kraveil.live import Control, LiveSession, NetworkAudio  # noqa: E402
 
 
 class FakeSession:
@@ -71,9 +71,9 @@ def backend(monkeypatch):
     monkeypatch.setattr(config, "gemini_api_key", lambda: "k")
     monkeypatch.setattr(LiveSession, "_config", lambda self: None)
     # Never load or download a Whisper model under test.
-    from kravein.platform import stt
+    from kraveil.platform import stt
     monkeypatch.setattr(stt, "translate_available", lambda: False)
-    monkeypatch.setattr(config, "STATE_DIR", Path("/nonexistent-kravein-test"))
+    monkeypatch.setattr(config, "STATE_DIR", Path("/nonexistent-kraveil-test"))
     return holder
 
 

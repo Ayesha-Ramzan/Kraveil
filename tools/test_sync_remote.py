@@ -18,7 +18,7 @@ pytestmark = pytest.mark.skipif(not (ROOT / ".git").exists(),
                                 reason="needs a git checkout (the laptop has none)")
 
 PROTECTED = [
-    ".venv/x", "web/node_modules/x", "web/.next/x", "kravein/web-dist/x",
+    ".venv/x", "web/node_modules/x", "web/.next/x", "kraveil/web-dist/x",
     ".pip-cache/x", ".npm-cache/x", ".install.log", ".build.log",
     ".qa-shots/x", ".qa-state/x/y", ".qa-scratch/x", ".qa-serve.log",
     "pkg/__pycache__/x.pyc", ".pytest_cache/x",

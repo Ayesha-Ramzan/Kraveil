@@ -5,11 +5,11 @@ request; this test is what stops schema bloat from creeping back.
 
 When a change is intended, regenerate the fixtures and commit them:
 
-    KRAVEIN_UPDATE_SNAPSHOT=1 .venv/bin/python -m pytest tests/engine/test_prompt_surface.py
+    KRAVEIL_UPDATE_SNAPSHOT=1 .venv/bin/python -m pytest tests/engine/test_prompt_surface.py
 
 Token estimates per profile print with ``-s``. Tools are declared with
 ``include_unavailable=True`` so the snapshot does not depend on which desktop
-tools this machine has, and only ``kravein.*`` skills count (tests register
+tools this machine has, and only ``kraveil.*`` skills count (tests register
 their own ``zz_*`` skills in the shared registry).
 """
 
@@ -19,19 +19,19 @@ import json
 import os
 from pathlib import Path
 
-from kravein import registry
-from kravein.agent import SYSTEM_PROMPT
-from kravein.agents import list_profiles, load_profile
+from kraveil import registry
+from kraveil.agent import SYSTEM_PROMPT
+from kraveil.agents import list_profiles, load_profile
 
 FIXTURES = Path(__file__).parent / "fixtures" / "prompt_surface"
-UPDATE = os.environ.get("KRAVEIN_UPDATE_SNAPSHOT") == "1"
+UPDATE = os.environ.get("KRAVEIL_UPDATE_SNAPSHOT") == "1"
 
 
 def _ours() -> set[str]:
     registry.load_skills()
     # MCP (#243) and plugin (#245) tools come and go: never part of the snapshot.
     return {name for name, entry in registry.all_skills().items()
-            if getattr(entry.func, "__module__", "").startswith("kravein.")
+            if getattr(entry.func, "__module__", "").startswith("kraveil.")
             and not registry.is_addon(entry)}
 
 
@@ -80,14 +80,14 @@ def test_prompt_surface_matches_the_snapshot():
     extra = sorted(set(stored) - set(current))
     assert not changed and not extra, (
         f"prompt surface changed: {changed or ''} {('stale: ' + str(extra)) if extra else ''}\n"
-        "If intended, run: KRAVEIN_UPDATE_SNAPSHOT=1 .venv/bin/python -m pytest "
+        "If intended, run: KRAVEIL_UPDATE_SNAPSHOT=1 .venv/bin/python -m pytest "
         "tests/engine/test_prompt_surface.py  and commit tests/engine/fixtures/prompt_surface/"
     )
 
 
 def test_the_snapshot_ignores_test_registered_skills():
-    from kravein.registry import skill
-    from kravein.safety import Danger
+    from kraveil.registry import skill
+    from kraveil.safety import Danger
 
     before = surface()
 

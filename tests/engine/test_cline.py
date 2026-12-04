@@ -14,15 +14,15 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from kravein import llm, registry, safety  # noqa: E402,F401
-from kravein.safety import Danger  # noqa: E402,F401
+from kraveil import llm, registry, safety  # noqa: E402,F401
+from kraveil.safety import Danger  # noqa: E402,F401
 
 
 # Cline provider
 # ---------------------------------------------------------------------------
 
 def test_cline_renders_compact_tool_signatures():
-    from kravein import cline
+    from kraveil import cline
 
     rendered = cline._render_tool({
         "name": "kill_process",
@@ -42,7 +42,7 @@ def test_cline_renders_compact_tool_signatures():
 
 
 def test_cline_prompt_includes_tools_and_transcript():
-    from kravein import cline
+    from kraveil import cline
 
     prompt = cline.build_prompt(
         [
@@ -62,7 +62,7 @@ def test_cline_prompt_includes_tools_and_transcript():
 
 
 def test_cline_prompt_trims_huge_tool_output():
-    from kravein import cline
+    from kraveil import cline
 
     prompt = cline.build_prompt(
         [{"role": "tool", "name": "big", "content": "x" * 20000}], None
@@ -72,7 +72,7 @@ def test_cline_prompt_trims_huge_tool_output():
 
 
 def test_cline_parses_ndjson_run_result():
-    from kravein import cline
+    from kraveil import cline
 
     stream = "\n".join([
         '{"type":"hook_event","hookEventName":"agent_start"}',
@@ -87,7 +87,7 @@ def test_cline_parses_ndjson_run_result():
 
 
 def test_cline_parse_ignores_junk_lines():
-    from kravein import cline
+    from kraveil import cline
 
     text, _ = cline._parse_ndjson(
         "hostname: command not found\nnot json\n"
@@ -98,7 +98,7 @@ def test_cline_parse_ignores_junk_lines():
 
 def _cline_reply(monkeypatch, model_output: str, tools=None):
     """Drive ClineProvider.complete with a canned CLI response."""
-    from kravein import cline
+    from kraveil import cline
 
     provider = cline.ClineProvider()
     monkeypatch.setattr(
@@ -167,7 +167,7 @@ def test_cline_tolerates_a_single_object_tool_call(monkeypatch):
 
 def test_cline_routes_ungated_models_direct(monkeypatch):
     """Ungated models must skip the CLI entirely — that is the whole point."""
-    from kravein import cline
+    from kraveil import cline
 
     provider = cline.ClineProvider()
     assert provider._use_cli("deepseek/deepseek-v3.2") is False
@@ -177,7 +177,7 @@ def test_cline_routes_ungated_models_direct(monkeypatch):
 
 
 def test_cline_direct_path_is_used_by_default(monkeypatch):
-    from kravein import cline
+    from kraveil import cline
 
     provider = cline.ClineProvider()
     called = {}
@@ -199,7 +199,7 @@ def test_cline_direct_path_is_used_by_default(monkeypatch):
 
 def test_cline_falls_back_to_cli_when_gated(monkeypatch):
     """A 403 must route to the CLI rather than failing the turn."""
-    from kravein import cline
+    from kraveil import cline
 
     provider = cline.ClineProvider()
     used = {}
@@ -222,7 +222,7 @@ def test_cline_falls_back_to_cli_when_gated(monkeypatch):
 
 
 def test_cline_direct_decodes_native_tool_calls(monkeypatch):
-    from kravein import cline
+    from kraveil import cline
 
     provider = cline.ClineProvider()
     monkeypatch.setattr(cline, "direct_complete", lambda *a, **k: {
@@ -240,7 +240,7 @@ def test_cline_direct_decodes_native_tool_calls(monkeypatch):
 
 
 def test_cline_openai_message_translation():
-    from kravein import cline
+    from kraveil import cline
 
     out = cline._to_openai_messages([
         {"role": "user", "content": "hi"},
@@ -256,9 +256,9 @@ def test_cline_openai_message_translation():
 
 
 def test_cline_token_cache_never_writes_to_clines_own_config():
-    from kravein import cline, config
+    from kraveil import cline, config
 
-    # Kravein must only ever read Cline's file.
+    # Kraveil must only ever read Cline's file.
     assert cline._token_cache_path() != cline.CREDENTIALS_PATH
     assert str(config.STATE_DIR) in str(cline._token_cache_path())
 
@@ -269,7 +269,7 @@ def test_agent_prompt_guards_against_overclaiming():
     The system prompt must forbid substituting a loosely related tool and
     describing the result as the thing the user asked for.
     """
-    from kravein.agent import SYSTEM_PROMPT
+    from kraveil.agent import SYSTEM_PROMPT
 
     lowered = SYSTEM_PROMPT.lower()
     assert "never overclaim" in lowered
@@ -280,14 +280,14 @@ def test_agent_prompt_guards_against_overclaiming():
 
 
 def test_cline_default_model_is_not_gated():
-    from kravein import cline, config
+    from kraveil import cline, config
 
     model = config.get("llm.cline_model", cline.DEFAULT_MODEL)
     assert model not in cline.CLI_ONLY_MODELS, "default must use the fast path"
 
 
 def test_cline_auth_reader_never_returns_tokens():
-    from kravein import cline
+    from kraveil import cline
 
     auth = cline.read_auth()
     rendered = auth.describe() + repr(auth)
@@ -297,7 +297,7 @@ def test_cline_auth_reader_never_returns_tokens():
 
 
 def test_cline_workspace_is_isolated_from_the_repo():
-    from kravein import cline
+    from kraveil import cline
 
     workspace = cline._workspace()
     assert workspace.is_dir()
@@ -318,7 +318,7 @@ def test_cline_prompt_overrides_the_harness_tool_context():
     The CLI wraps us in its own agent context that advertises other tools and
     reports them blocked; the prompt must explicitly override that.
     """
-    from kravein import cline
+    from kraveil import cline
 
     prompt = cline.build_prompt(
         [{"role": "user", "content": "close chrome"}],
@@ -331,7 +331,7 @@ def test_cline_prompt_overrides_the_harness_tool_context():
 
 
 def test_cline_prompt_states_the_tool_count():
-    from kravein import cline
+    from kraveil import cline
 
     tools = registry.tool_declarations()
     prompt = cline.build_prompt([{"role": "user", "content": "hi"}], tools)

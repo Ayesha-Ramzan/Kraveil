@@ -60,7 +60,7 @@ import type { SkillInfo, StateSnapshot, SystemSnapshot } from "@/lib/protocol";
 import { isVoiceLive } from "@/lib/protocol";
 import { api } from "@/lib/session";
 import { useResource } from "@/lib/useApi";
-import { useKravein } from "@/lib/useKravein";
+import { useKraveil } from "@/lib/useKraveil";
 import { usePolicy } from "@/lib/usePolicy";
 
 /** The route lives in the URL hash; this keeps React state and the hash in step. */
@@ -123,7 +123,7 @@ export default function Page() {
     setAudioChoice,
     deviceAudioUnsupported,
     voiceStopping,
-  } = useKravein();
+  } = useKraveil();
 
   const [route, go] = useRoute();
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -362,7 +362,7 @@ export default function Page() {
             style={{ borderLeftColor: "var(--critical)", background: "var(--critical-dim)" }}
           >
             No valid token. Start the server with{" "}
-            <code className="font-[family-name:var(--font-mono)]">kravein serve</code> and open
+            <code className="font-[family-name:var(--font-mono)]">kraveil serve</code> and open
             the URL it prints — it carries the token.
           </div>
         )}

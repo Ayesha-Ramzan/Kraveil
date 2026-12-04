@@ -11,10 +11,10 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from kravein import config, events, llm, registry, safety  # noqa: E402
-from kravein.agents.state import StateTracker  # noqa: E402
-from kravein.registry import skill  # noqa: E402
-from kravein.safety import Danger, Verdict  # noqa: E402
+from kraveil import config, events, llm, registry, safety  # noqa: E402
+from kraveil.agents.state import StateTracker  # noqa: E402
+from kraveil.registry import skill  # noqa: E402
+from kraveil.safety import Danger, Verdict  # noqa: E402
 from conftest import _agent_with as _mk  # noqa: E402
 
 TOKEN = "test-token-value"
@@ -153,7 +153,7 @@ def test_a_delegated_turn_gives_the_sub_agent_its_own_states(tools):
     config._settings_cache["agents"]["orchestrator"] = True
     frames: list[dict] = []
     tracker = StateTracker(frames.append)
-    from kravein.agent import Agent
+    from kraveil.agent import Agent
 
     scripts = {
         "orch": [call("delegate", agent="system-ops", task="check the disk"), say("It is fine.")],
@@ -268,7 +268,7 @@ def test_frames_go_only_to_the_same_principals_sessions():
 def web():
     from fastapi.testclient import TestClient
 
-    from kravein.server import create_app
+    from kraveil.server import create_app
 
     with TestClient(create_app(TOKEN), base_url="http://127.0.0.1:8787") as c:
         yield c

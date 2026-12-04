@@ -14,8 +14,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from kravein import llm, registry, safety  # noqa: E402,F401
-from kravein.safety import Danger  # noqa: E402,F401
+from kraveil import llm, registry, safety  # noqa: E402,F401
+from kraveil.safety import Danger  # noqa: E402,F401
 
 
 # Tool routing
@@ -38,7 +38,7 @@ def test_routing_off_reproduces_the_full_tool_list():
 
 
 def test_routing_narrows_but_keeps_core():
-    from kravein import toolselect
+    from kraveil import toolselect
 
     chosen = toolselect.select("turn the volume down")
     assert "settings" in chosen and toolselect.CORE <= chosen
@@ -49,13 +49,13 @@ def test_routing_narrows_but_keeps_core():
 
 
 def test_routing_fails_open_when_nothing_matches():
-    from kravein import toolselect
+    from kraveil import toolselect
 
     assert toolselect.select("hmm") is None
 
 
 def test_routing_understands_roman_urdu_and_sticky_categories():
-    from kravein import toolselect
+    from kraveil import toolselect
 
     assert "schedule" in toolselect.select("kal 5 baje yaad dilana")
     assert "browser" in toolselect.select("hmm", sticky={"browser"})
@@ -71,7 +71,7 @@ def test_more_tools_lists_every_category():
 
 def test_every_category_has_a_routing_decision():
     """A new category must be routable or core, or routing silently hides it."""
-    from kravein import toolselect
+    from kraveil import toolselect
 
     for category in registry.categories():
         assert (
@@ -82,7 +82,7 @@ def test_every_category_has_a_routing_decision():
 
 
 def test_agent_widens_toolset_via_more_tools(monkeypatch):
-    from kravein import agent as agent_mod, config
+    from kraveil import agent as agent_mod, config
 
     monkeypatch.setattr(
         config, "get",

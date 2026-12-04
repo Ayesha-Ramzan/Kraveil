@@ -98,7 +98,7 @@ export function pickerOptions(
       const reason =
         c.tool === "failed"
           ? `tool calling failed its probe${c.probeError ? ` (${c.probeError})` : ""}`
-          : `not probed: run \`kravein models probe ${c.key}\``;
+          : `not probed: run \`kraveil models probe ${c.key}\``;
       return { key: c.key, disabled: true, reason };
     }
     return { key: c.key, disabled: false, reason: "" };

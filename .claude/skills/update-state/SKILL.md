@@ -10,7 +10,7 @@ disable-model-invocation: true
    ```bash
    git fetch -q origin && git log --oneline origin/main -5
    gh pr list --state open && gh issue list --state open
-   .venv/bin/python -m compileall -q kravein/
+   .venv/bin/python -m compileall -q kraveil/
    .claude/team/bin/team status
    ```
 2. **Rewrite `kb/state/project-state.md`** (keep it under 60 lines): Done (newest first, one line each), In flight (issue/PR + agent), Next, Open owner decisions, Blockers, Baseline test counts. Move long detail to `kb/lessons.md` or module notes.

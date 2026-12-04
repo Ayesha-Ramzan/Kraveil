@@ -118,7 +118,7 @@ function RoleRow({
       setDraft(null);
       await onSaved();
     } catch (exc) {
-      // The server's reasons ("... run `kravein models probe …`") are the message.
+      // The server's reasons ("... run `kraveil models probe …`") are the message.
       setProblems([exc instanceof Error ? exc.message : String(exc)]);
     } finally {
       setBusy(false);

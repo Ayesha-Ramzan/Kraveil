@@ -2,7 +2,7 @@
   "name": "example",
   "version": "1.0.0",
   "description": "An example plugin: one read-only lookup and one outward post.",
-  "author": "Kravein tests",
+  "author": "Kraveil tests",
   "secrets": [],
   "tools": {
     "example_lookup": "SAFE",

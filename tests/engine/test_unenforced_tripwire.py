@@ -14,8 +14,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from kravein import llm, registry, safety  # noqa: E402,F401
-from kravein.safety import Danger  # noqa: E402,F401
+from kraveil import llm, registry, safety  # noqa: E402,F401
+from kraveil.safety import Danger  # noqa: E402,F401
 
 
 # Unenforced-skill tripwire
@@ -41,7 +41,7 @@ def _register_temp_skills(monkeypatch):
 
 
 def _unenforced_events(monkeypatch):
-    from kravein import audit
+    from kraveil import audit
 
     events: list[dict] = []
     real = audit.record

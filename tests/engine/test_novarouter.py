@@ -14,8 +14,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from kravein import llm, registry, safety  # noqa: E402,F401
-from kravein.safety import Danger  # noqa: E402,F401
+from kraveil import llm, registry, safety  # noqa: E402,F401
+from kraveil.safety import Danger  # noqa: E402,F401
 
 
 # NovaRouter failover provider
@@ -23,8 +23,8 @@ from kravein.safety import Danger  # noqa: E402,F401
 
 def test_novarouter_stays_inert_without_a_key(monkeypatch):
     """An unkeyed backup must not enter the chain or break the primary."""
-    from kravein import config as cfg
-    from kravein import llm as llm_mod
+    from kraveil import config as cfg
+    from kraveil import llm as llm_mod
 
     monkeypatch.setattr(cfg, "novarouter_api_key", lambda: "")
     provider = llm_mod.NovaRouterProvider()
@@ -37,8 +37,8 @@ def test_novarouter_stays_inert_without_a_key(monkeypatch):
 
 def test_novarouter_joins_the_chain_once_keyed(monkeypatch, tmp_path):
     """The whole point: one provider outage must have somewhere to go."""
-    from kravein import config as cfg
-    from kravein import llm as llm_mod
+    from kraveil import config as cfg
+    from kraveil import llm as llm_mod
 
     monkeypatch.setattr(cfg, "STATE_DIR", tmp_path)
     monkeypatch.setattr(cfg, "novarouter_api_key", lambda: "nova-key")
@@ -57,7 +57,7 @@ def test_novarouter_joins_the_chain_once_keyed(monkeypatch, tmp_path):
 
 def test_novarouter_sends_openai_tools_and_reads_tool_calls(monkeypatch):
     """This workload lives on native tool calling, so the shape matters."""
-    from kravein import llm as llm_mod
+    from kraveil import llm as llm_mod
 
     captured: dict = {}
 
@@ -107,7 +107,7 @@ def test_novarouter_sends_openai_tools_and_reads_tool_calls(monkeypatch):
 
 
 def test_novarouter_reports_a_rejected_key_clearly(monkeypatch):
-    from kravein import llm as llm_mod
+    from kraveil import llm as llm_mod
 
     class _Response:
         status_code = 401
@@ -128,7 +128,7 @@ def test_cline_direct_timeout_is_capped_and_configurable(monkeypatch):
     window where Stop can do nothing at all. It sat at 180s; one measured turn
     spent 52s inside a single call.
     """
-    from kravein import cline as cline_mod
+    from kraveil import cline as cline_mod
 
     seen: dict = {}
 
@@ -173,8 +173,8 @@ def test_novarouter_fits_the_tool_list_to_the_gateway_cap():
     tools with `Array must contain at most 128 element(s)`. Verified against
     the live API before this trim existed.
     """
-    from kravein import llm as llm_mod
-    from kravein import registry
+    from kraveil import llm as llm_mod
+    from kraveil import registry
 
     registry.load_skills()
     tools = list(registry.tool_declarations())

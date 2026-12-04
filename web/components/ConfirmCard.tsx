@@ -129,7 +129,7 @@ export function ConfirmCard({
           >
             {needsDoubleClick && armed
               ? "Click again — this is a critical action."
-              : "Kravein is waiting."}
+              : "Kraveil is waiting."}
           </span>
         </div>
       ) : (

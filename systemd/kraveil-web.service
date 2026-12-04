@@ -1,0 +1,36 @@
+[Unit]
+Description=Kraveil web UI (LAN)
+Documentation=file:%h/code/Kraveil/README-LINUX.md
+# The bind address is a LAN IP, which only exists once the network is up;
+# starting earlier fails with "cannot assign requested address".
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# %h/code/Kraveil is a template path: install-linux.sh substitutes the real
+# checkout, so the unit works from wherever the repo was cloned.
+WorkingDirectory=%h/code/Kraveil
+
+# KRAVEIL_LAN_HOST comes from web.env, written by the installer. The file is
+# required (no leading "-"): without it the host expands to nothing and
+# `--host` would swallow the next argument, so fail at start instead.
+# The port is always 8787 (owner rule: one server, one port).
+# KRAVEIL_LAN_HOST is `auto` (or an address, kept only while this machine
+# still holds it): --follow re-binds when the laptop changes network, so a
+# stale address never strands the server. With several private addresses the
+# default-route one wins; with no way to tell, it refuses and is retried.
+EnvironmentFile=%h/.config/kraveil/web.env
+ExecStart=%h/code/Kraveil/.venv/bin/python -m kraveil serve --lan --follow --host ${KRAVEIL_LAN_HOST} --no-open
+
+# On-failure, not always: `systemctl --user stop` must stay stopped.
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=kraveil-web
+
+[Install]
+WantedBy=default.target

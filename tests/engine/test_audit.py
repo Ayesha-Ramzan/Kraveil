@@ -14,15 +14,15 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from kravein import llm, registry, safety  # noqa: E402,F401
-from kravein.safety import Danger  # noqa: E402,F401
+from kraveil import llm, registry, safety  # noqa: E402,F401
+from kraveil.safety import Danger  # noqa: E402,F401
 
 
 # Audit
 # ---------------------------------------------------------------------------
 
 def test_audit_redacts_secrets(tmp_path, monkeypatch):
-    from kravein import audit, config
+    from kraveil import audit, config
 
     monkeypatch.setattr(config, "AUDIT_LOG", tmp_path / "audit.jsonl")
     monkeypatch.setattr(audit, "_fd", None)
@@ -36,7 +36,7 @@ def test_audit_redacts_secrets(tmp_path, monkeypatch):
 
 
 def test_audit_writes_valid_json(tmp_path, monkeypatch):
-    from kravein import audit, config
+    from kraveil import audit, config
 
     monkeypatch.setattr(config, "AUDIT_LOG", tmp_path / "audit.jsonl")
     monkeypatch.setattr(audit, "_fd", None)

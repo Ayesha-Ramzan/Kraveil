@@ -11,10 +11,10 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
 
-from kravein import agent as agent_mod  # noqa: E402
-from kravein import audit, config, events, jobs, phone, registry  # noqa: E402
-from kravein.agents import delegate as dg, load_profile, proposals as pr  # noqa: E402
-from kravein.agents.history import _connect as history_connect  # noqa: E402
+from kraveil import agent as agent_mod  # noqa: E402
+from kraveil import audit, config, events, jobs, phone, registry  # noqa: E402
+from kraveil.agents import delegate as dg, load_profile, proposals as pr  # noqa: E402
+from kraveil.agents.history import _connect as history_connect  # noqa: E402
 from conftest import _agent_with  # noqa: E402
 from test_delegate import (  # noqa: E402
     _zz_skills, call, orchestrate, say, setting,  # noqa: F401  (fixture is autouse there)
@@ -34,7 +34,7 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(jobs, "LOCK", tmp_path / "jobs.lock")
     monkeypatch.setattr(jobs, "HISTORY", tmp_path / "job-runs.jsonl")
     monkeypatch.setattr(pr, "in_server", False)
-    from kravein import delivery
+    from kraveil import delivery
     monkeypatch.setattr(delivery, "push", lambda *a, **k: False)
     yield
     monkeypatch.setattr(audit, "_fd", None)
@@ -161,7 +161,7 @@ def test_the_orchestrators_own_proposals_are_unchanged():
 def test_origin_is_in_the_rest_payload_and_the_frame(monkeypatch):
     from fastapi.testclient import TestClient
 
-    from kravein.server import create_app
+    from kraveil.server import create_app
 
     monkeypatch.setattr(phone, "notify_proposal", lambda p: 1)
     config._settings_cache["agents"]["orchestrator"] = True

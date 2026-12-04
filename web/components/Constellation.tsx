@@ -262,7 +262,7 @@ function Core({
         <span aria-hidden className="pointer-events-none absolute -inset-[5px]">
           <StateRing state={state} size="100%" />
         </span>
-        {state === "waiting" && <WaitingBadge name="Kravein" onReview={onReview} big />}
+        {state === "waiting" && <WaitingBadge name="Kraveil" onReview={onReview} big />}
         {/* Soft floor reflection: the orb's glow on the surface it sits above. */}
         <span
           aria-hidden

@@ -20,14 +20,14 @@
     </queries>
 
     <application
-        android:name=".KraveinConnectApplication"
+        android:name=".KraveilConnectApplication"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher"
         android:usesCleartextTraffic="true"
         android:supportsRtl="true"
-        android:theme="@style/Theme.KraveinConnect">
+        android:theme="@style/Theme.KraveilConnect">
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -56,9 +56,9 @@
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden" />
 
         <service
-            android:name=".tile.KraveinTileService"
+            android:name=".tile.KraveilTileService"
             android:exported="true"
-            android:icon="@drawable/ic_stat_kravein"
+            android:icon="@drawable/ic_stat_kraveil"
             android:label="@string/tile_label"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
@@ -73,7 +73,7 @@
             android:foregroundServiceType="microphone" />
 
         <service
-            android:name=".KraveinConnectForegroundService"
+            android:name=".KraveilConnectForegroundService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
     </application>

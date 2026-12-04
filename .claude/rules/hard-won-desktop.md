@@ -1,9 +1,9 @@
 ---
 paths:
-  - "kravein/skills/**"
-  - "kravein/platform/**"
-  - "kravein/gentle.py"
-  - "kravein/registry.py"
+  - "kraveil/skills/**"
+  - "kraveil/platform/**"
+  - "kraveil/gentle.py"
+  - "kraveil/registry.py"
 ---
 
 # Hard-won knowledge: Desktop, input, windows and browser
@@ -23,7 +23,7 @@ event codes work (`28:1 28:0` for Enter). The port shipped symbolic names, which
 **Clear the prompt before typing into a terminal.** Synthetic input appends to whatever is
 already staged on the line, so a half-typed command or a previous failed attempt gets
 concatenated and the shell runs the result. `echo DIRECT_OK` arrived as
-`/tmp/kravein-term-test. OK DIRECT_OK`. `skills/terminal.py` sends Ctrl+C then Ctrl+U first.
+`/tmp/kraveil-term-test. OK DIRECT_OK`. `skills/terminal.py` sends Ctrl+C then Ctrl+U first.
 
 **Synthetic input cannot be confirmed.** Keystrokes go to the compositor and nothing comes back,
 so a skill that types must report what it *did* rather than assert the command ran. The first
@@ -44,9 +44,9 @@ Destructive confirmations name the workspace, title and pid.
 closing it, so the user's view is dragged along. `close_window` records the origin workspace and
 restores it afterwards.
 
-**A bulk window operation must exclude Kravein's own session.** `close_workspace` filters out any
+**A bulk window operation must exclude Kraveil's own session.** `close_workspace` filters out any
 window whose pid is this process or one of its ancestors — normally the terminal running
-`kravein serve` — and says it skipped them. This is structural, not a confirmation: it holds even
+`kraveil serve` — and says it skipped them. This is structural, not a confirmation: it holds even
 when the user answers yes, because "close workspace 2" is not a request to kill the thing doing
 the closing. An earlier session killed the user's terminal exactly this way.
 

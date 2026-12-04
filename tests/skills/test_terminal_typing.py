@@ -14,16 +14,16 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from kravein import llm, registry, safety  # noqa: E402,F401
-from kravein.safety import Danger  # noqa: E402,F401
+from kraveil import llm, registry, safety  # noqa: E402,F401
+from kraveil.safety import Danger  # noqa: E402,F401
 from conftest import _FakeBackend, _FakeWindow, fake_desktop  # noqa: E402,F401
 
 
 # Terminal typing
 # ---------------------------------------------------------------------------
 
-def test_terminal_refuses_to_type_into_kraveins_own_window(fake_desktop, monkeypatch):
-    from kravein.skills import terminal as term
+def test_terminal_refuses_to_type_into_kraveils_own_window(fake_desktop, monkeypatch):
+    from kraveil.skills import terminal as term
 
     monkeypatch.setattr(term, "own_pids", lambda: {4242})
     monkeypatch.setattr(term.inputs, "backend_name", lambda: "ydotool")
@@ -36,7 +36,7 @@ def test_terminal_refuses_to_type_into_kraveins_own_window(fake_desktop, monkeyp
 
 def test_terminal_command_is_risk_classified(fake_desktop, monkeypatch):
     """Typing `rm -rf` at a shell is not safer than executing it."""
-    from kravein.skills import terminal as term
+    from kraveil.skills import terminal as term
 
     monkeypatch.setattr(term, "own_pids", lambda: set())
     monkeypatch.setattr(term.inputs, "backend_name", lambda: "ydotool")
@@ -53,7 +53,7 @@ def test_terminal_command_is_risk_classified(fake_desktop, monkeypatch):
 
 
 def test_terminal_refuses_an_ambiguous_target(fake_desktop, monkeypatch):
-    from kravein.skills import terminal as term
+    from kraveil.skills import terminal as term
 
     monkeypatch.setattr(term, "own_pids", lambda: set())
     monkeypatch.setattr(term.inputs, "backend_name", lambda: "ydotool")
@@ -66,7 +66,7 @@ def test_terminal_refuses_an_ambiguous_target(fake_desktop, monkeypatch):
 
 def test_terminal_does_not_type_when_focus_fails(fake_desktop, monkeypatch):
     """Typing into a window that was never focused types into something else."""
-    from kravein.skills import terminal as term
+    from kraveil.skills import terminal as term
 
     monkeypatch.setattr(term, "own_pids", lambda: set())
     monkeypatch.setattr(term.inputs, "backend_name", lambda: "ydotool")

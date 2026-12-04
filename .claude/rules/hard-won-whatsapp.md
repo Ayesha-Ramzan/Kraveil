@@ -1,7 +1,7 @@
 ---
 paths:
-  - "kravein/whatsapp_service.py"
-  - "kravein/platform/whatsapp.py"
+  - "kraveil/whatsapp_service.py"
+  - "kraveil/platform/whatsapp.py"
   - "install-linux.sh"
   - "systemd/**"
 ---
@@ -28,7 +28,7 @@ every instance.
 **A live thread is not evidence that pairing still works.** whatsmeow stops pushing QR codes a
 couple of minutes after a pairing session opens, but the thread inside `client.connect()` stays
 alive and the state stays `pairing`. `Session.start()` short-circuited on a live thread, so asking
-to link again did nothing at all and `kravein whatsapp link` sat on "Waiting for a code…" for a
+to link again did nothing at all and `kraveil whatsapp link` sat on "Waiting for a code…" for a
 channel that had closed twenty minutes earlier. Linking now always tears the client down and
 builds a new one — and does it on a background thread, because waiting for `connect()` to unwind
 outlasts the caller's socket timeout and a socket handler blocked on a join stalls every request
@@ -41,12 +41,12 @@ watching, burned the window, and sat in `pairing` with a dead code — which is 
 runs `whatsapp link` into. `linked_devices()` asks the store for registered devices instead, and
 answers without opening a connection.
 
-**Ship the unit, do not describe it.** `install-linux.sh` wrote `kravein-whatsapp.service` into
+**Ship the unit, do not describe it.** `install-linux.sh` wrote `kraveil-whatsapp.service` into
 `~/.config/systemd/user/` and then *printed* the `systemctl --user enable --now` line for the user
 to run. The installer had never been run, so the unit was not on disk either, and enabling it
 failed with "Unit does not exist" — telling someone to enable a unit you never deployed is the
 same as not shipping it. The installer now creates the directory, substitutes the real repo path
-(copy, not symlink: the unit is a template carrying `%h/code/Kravein`), reloads, and enables. Never
+(copy, not symlink: the unit is a template carrying `%h/code/Kraveil`), reloads, and enables. Never
 `sudo systemctl --user` — that targets root's absent session bus, not the user's.
 
 **A QR's polarity has to be set, never inherited.** The terminal renderer printed `█` for a dark

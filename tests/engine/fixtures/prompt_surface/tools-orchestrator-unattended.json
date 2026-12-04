@@ -503,7 +503,7 @@
      "type": "string"
     },
     "title": {
-     "description": "Notification heading. Default: 'Kravein'.",
+     "description": "Notification heading. Default: 'Kraveil'.",
      "type": "string"
     },
     "urgency": {

@@ -108,7 +108,7 @@ export function PhonesView() {
   const list = devices.data?.devices ?? [];
 
   return (
-    <Screen subtitle="Pair the Kravein Connect app and manage the phones Kravein can control.">
+    <Screen subtitle="Pair the Kraveil Connect app and manage the phones Kraveil can control.">
       <div className="flex flex-col gap-6">
         <Panel
           title="Pair a phone"
@@ -125,14 +125,14 @@ export function PhonesView() {
           )}
           {state === "none" && (
             <p className="text-[length:var(--text-sm)] text-[var(--text-muted)]">
-              Press “Pair a phone”, then scan the code with the Kravein Connect app. A code lasts two
+              Press “Pair a phone”, then scan the code with the Kraveil Connect app. A code lasts two
               minutes and works once.
             </p>
           )}
           {state === "unreachable" && (
             <p role="alert" className="text-[length:var(--text-sm)] text-[var(--critical)]">
               This server is only listening on this computer, so a phone cannot reach it. Restart it
-              with <code className="font-[family-name:var(--font-mono)]">kravein serve --lan --host &lt;wifi-ip&gt;</code>{" "}
+              with <code className="font-[family-name:var(--font-mono)]">kraveil serve --lan --host &lt;wifi-ip&gt;</code>{" "}
               and try again.
             </p>
           )}

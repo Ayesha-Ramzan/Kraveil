@@ -4,10 +4,10 @@
  * One chat window, two ways of talking to it.
  *
  * Voice used to render into a separate side panel with its own plain-text
- * transcript — `you:` / `tool:` / `kravein:` lines that looked nothing like the
+ * transcript — `you:` / `tool:` / `kraveil:` lines that looked nothing like the
  * typed conversation sitting next to them. There is now a single rendering
  * path: spoken turns are built into the same `messages` state as typed ones
- * (see `useKravein`) and go through `TurnGraph` like everything else. Nothing
+ * (see `useKraveil`) and go through `TurnGraph` like everything else. Nothing
  * here knows or cares which mode produced a turn.
  *
  * What genuinely differs between the modes is control, not content — a spoken
@@ -21,7 +21,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import type { Decision, Message, VoicePhase } from "@/lib/protocol";
-import type { Connection } from "@/lib/useKravein";
+import type { Connection } from "@/lib/useKraveil";
 import { isVoiceLive } from "@/lib/protocol";
 import { captureAsk } from "@/lib/session";
 import { Icon } from "./icons";
@@ -199,7 +199,7 @@ export function Console({
             <div className="w-full max-w-md text-center">
               <p className="eyebrow">Transmission channel open</p>
               <h2 className="mt-2 text-[length:var(--text-xl)] font-semibold text-[var(--text-strong)]">
-                What should Kravein do?
+                What should Kraveil do?
               </h2>
               <p className="mx-auto mt-2 max-w-sm text-[length:var(--text-sm)] text-[var(--text-muted)]">
                 It has real control over this machine.
@@ -406,7 +406,7 @@ export function Console({
                 ? "Not connected"
                 : voiceLive
                   ? "Voice is live — or type instead…"
-                  : "Ask Kravein…"
+                  : "Ask Kraveil…"
             }
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => {
@@ -418,7 +418,7 @@ export function Console({
               }
             }}
             data-composer
-            aria-label="Message Kravein"
+            aria-label="Message Kraveil"
             className="max-h-40 min-h-[2.75rem] flex-1 resize-none bg-transparent px-3 py-2.5 text-[length:var(--text-base)] outline-none placeholder:text-[var(--text-faint)] disabled:opacity-50"
             style={{ transition: "border-color var(--motion-fast) var(--ease), box-shadow var(--motion-base) var(--ease)" }}
           />

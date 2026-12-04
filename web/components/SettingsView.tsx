@@ -365,7 +365,7 @@ export function SettingsView({ policy }: { policy: PolicyState }) {
 
   return (
     <Screen
-      subtitle="Stored at ~/.config/kravein/settings.json. Changes save immediately."
+      subtitle="Stored at ~/.config/kraveil/settings.json. Changes save immediately."
       actions={
         <>
           {saved && (
@@ -447,7 +447,7 @@ export function SettingsView({ policy }: { policy: PolicyState }) {
             credentials the server refuses to send to the browser. Editing them
             here is not possible by design; change them in{" "}
             <code className="font-[family-name:var(--font-mono)]">
-              ~/.config/kravein/api_keys.json
+              ~/.config/kraveil/api_keys.json
             </code>
             . Some changes — provider and model in particular — take effect on the
             next request.

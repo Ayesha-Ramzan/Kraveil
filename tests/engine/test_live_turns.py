@@ -12,8 +12,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from kravein import audit, config, live  # noqa: E402
-from kravein.live import LiveSession, NetworkAudio  # noqa: E402
+from kraveil import audit, config, live  # noqa: E402
+from kraveil.live import LiveSession, NetworkAudio  # noqa: E402
 from test_live_audio import _resp, _run_in_thread, _wait, backend  # noqa: E402,F401
 
 
@@ -83,8 +83,8 @@ def _speak_script(deltas, tail=()):
 
 def _translated_session(backend, monkeypatch, deltas, translate, listen_after=1):
     """Run a turn whose English line comes from the text LLM (`translate(prompt)`)."""
-    from kravein import llm
-    from kravein.platform import stt
+    from kraveil import llm
+    from kraveil.platform import stt
 
     events: list[tuple[str, str]] = []
     monkeypatch.setattr(audit, "record", lambda *a, **k: None)
@@ -141,7 +141,7 @@ def test_translate_failure_with_devanagari_shows_nothing_foreign(backend, monkey
 def test_a_slow_transcript_does_not_delay_the_reply(backend, monkeypatch):
     import time
 
-    from kravein import llm
+    from kraveil import llm
 
     gate = threading.Event()
     monkeypatch.setattr(llm, "client", lambda: type("C", (), {
@@ -172,7 +172,7 @@ def test_a_slow_transcript_does_not_delay_the_reply(backend, monkeypatch):
 
 
 def test_reply_of_only_control_tokens_is_replaced_by_a_retry_prompt(backend, monkeypatch):
-    from kravein import llm
+    from kraveil import llm
 
     monkeypatch.setattr(llm, "client", lambda: (_ for _ in ()).throw(RuntimeError("down")))
     events, records = _drive(backend, monkeypatch, [
@@ -224,7 +224,7 @@ def test_idle_turn_complete_is_not_an_empty_reply(backend, monkeypatch):
 
 
 def test_a_turn_that_called_a_tool_is_not_empty(backend, monkeypatch):
-    from kravein import registry
+    from kraveil import registry
 
     monkeypatch.setattr(registry, "dispatch", lambda name, args, source="": "ok")
     call = SimpleNamespace(id="1", name="switch_workspace", args={"workspace": "1"})

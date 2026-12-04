@@ -26,9 +26,9 @@ updated: 2026-10-22
 - Guard reminder: commit in one Bash call and push in a separate call (the guard checks before the command runs). Only `kb/`-only commits may go directly to `main`.
 - Update `kb/state/project-state.md` after every merge; mirror a short note into `user-space/STATE.md` only if useful.
 
-## Safety notes specific to Kravein
+## Safety notes specific to Kraveil
 - Agents never get `--dangerously-skip-permissions`. Anything that kills processes, closes windows or deletes files in a test must use temp dirs / mocks, never the live desktop session.
-- Do not run `kravein serve` or real-desktop skill tests from an agent session that shares the terminal with the user's server.
+- Do not run `kraveil serve` or real-desktop skill tests from an agent session that shares the terminal with the user's server.
 
 ## In flight right now
 - See [[project-state]].

@@ -23,7 +23,7 @@ const mono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Kravein",
+  title: "Kraveil",
   description: "Linux system assistant",
 };
 

@@ -9,7 +9,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from kravein import safety  # noqa: E402
+from kraveil import safety  # noqa: E402
 from conftest import _FakeBackend, _FakeWindow, fake_desktop  # noqa: E402,F401
 
 
@@ -21,7 +21,7 @@ def _confirmer(asked):
 
 
 def test_relative_cp_onto_existing_file_asks(tmp_path):
-    from kravein.skills import shell as sh
+    from kraveil.skills import shell as sh
 
     (tmp_path / "a.txt").write_text("a")
     (tmp_path / "b.txt").write_text("b")
@@ -33,7 +33,7 @@ def test_relative_cp_onto_existing_file_asks(tmp_path):
 
 
 def test_relative_cp_onto_new_file_runs(tmp_path):
-    from kravein.skills import shell as sh
+    from kraveil.skills import shell as sh
 
     (tmp_path / "a.txt").write_text("a")
     asked = []
@@ -44,7 +44,7 @@ def test_relative_cp_onto_new_file_runs(tmp_path):
 
 
 def test_missing_working_directory_is_reported_before_any_prompt(tmp_path):
-    from kravein.skills import shell as sh
+    from kraveil.skills import shell as sh
 
     asked = []
     with safety.confirmer_scope(_confirmer(asked)):
@@ -54,7 +54,7 @@ def test_missing_working_directory_is_reported_before_any_prompt(tmp_path):
 
 def test_type_into_terminal_classifies_in_the_terminals_directory(
         fake_desktop, monkeypatch, tmp_path):
-    from kravein.skills import terminal as term
+    from kraveil.skills import terminal as term
 
     (tmp_path / "a.txt").write_text("a")
     (tmp_path / "b.txt").write_text("b")
@@ -70,7 +70,7 @@ def test_type_into_terminal_classifies_in_the_terminals_directory(
 
 
 def test_open_terminal_classifies_relative_paths_in_home(monkeypatch, tmp_path):
-    from kravein.skills import terminal as term
+    from kraveil.skills import terminal as term
 
     seen = {}
     monkeypatch.setattr(term, "classify_command",

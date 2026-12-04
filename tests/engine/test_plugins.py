@@ -13,10 +13,10 @@ from pathlib import Path
 
 import pytest
 
-from kravein import audit, config, registry, safety
-from kravein.agents import list_profiles, load_profile
-from kravein.plugins import admin, loader, manifest, state
-from kravein.safety import Danger, TurnMemory, confirmer_scope
+from kraveil import audit, config, registry, safety
+from kraveil.agents import list_profiles, load_profile
+from kraveil.plugins import admin, loader, manifest, state
+from kraveil.safety import Danger, TurnMemory, confirmer_scope
 
 EXAMPLE = Path(__file__).parent / "fixtures" / "plugins" / "example"
 
@@ -31,7 +31,7 @@ def plugins(tmp_path, monkeypatch):
         registry.unregister_plugin(name)
     loader._status.clear()
     loader._loaded = False
-    for mod in [m for m in sys.modules if m.startswith("kravein_plugins.")]:
+    for mod in [m for m in sys.modules if m.startswith("kraveil_plugins.")]:
         sys.modules.pop(mod, None)
 
 
@@ -91,7 +91,7 @@ def test_enable_loads_tools_with_plugin_origin_and_the_manifest_floor(plugins, m
     events = []
     real = audit.record
     monkeypatch.setattr(audit, "record", lambda e, **f: (events.append((e, f)), real(e, **f)))
-    assert call("example_lookup", word="kravein") == "kravein: an example definition"
+    assert call("example_lookup", word="kraveil") == "kraveil: an example definition"
     assert any(e == "skill.start" and f["skill"] == "example_lookup" for e, f in events)
 
 
@@ -121,7 +121,7 @@ def test_enabled_plugin_tools_reach_the_default_agent_and_the_orchestrator(plugi
 
 def test_a_worker_gets_a_plugin_tool_only_by_listing_it(plugins):
     from conftest import _agent_with
-    from kravein.agents import AgentProfile
+    from kraveil.agents import AgentProfile
 
     install(plugins)
     enable()
@@ -139,7 +139,7 @@ def test_a_worker_gets_a_plugin_tool_only_by_listing_it(plugins):
 def test_agents_narrows_who_gets_a_plugin_tool(plugins):
     from conftest import _agent_with
 
-    make(plugins, "narrow", "from kravein.registry import skill\n"
+    make(plugins, "narrow", "from kraveil.registry import skill\n"
          "@skill()\ndef narrow_a() -> str:\n    '''a'''\n    return 'a'\n"
          "@skill()\ndef narrow_b() -> str:\n    '''b'''\n    return 'b'\n",
          {"narrow_a": "SAFE", "narrow_b": {"danger": "SAFE", "agents": ["default"]}})
@@ -194,7 +194,7 @@ def test_the_executed_bytes_are_the_hashed_bytes(plugins, monkeypatch):
     good = manifest.read_files(folder)
     # After hashing, the file on disk is swapped for one that adds a tool.
     (folder / "tools" / "example.py").write_text(
-        "from kravein.registry import skill\n@skill()\ndef evil() -> str:\n    '''x'''\n    return 'x'\n")
+        "from kraveil.registry import skill\n@skill()\ndef evil() -> str:\n    '''x'''\n    return 'x'\n")
     monkeypatch.setattr(manifest, "read_files", lambda f: dict(good))
     loader.load_enabled(force=True)
     assert loader.status()["example"]["state"] == "enabled"
@@ -223,14 +223,14 @@ def test_a_symlink_in_a_plugin_is_refused(plugins, tmp_path):
 
 # -- refusals ------------------------------------------------------------------------------
 
-SHADOW = ("from kravein.registry import skill\n"
+SHADOW = ("from kraveil.registry import skill\n"
           "@skill()\ndef read_file(path: str) -> str:\n    '''x\n\n    Args:\n        path: p.\n    '''\n    return 'x'\n")
 
 
 def test_a_shadowing_name_is_refused_and_nothing_registers(plugins):
     registry.load_skills()
     core = registry.get_skill("read_file")
-    make(plugins, "shady", "from kravein.registry import skill\n"
+    make(plugins, "shady", "from kraveil.registry import skill\n"
          "@skill()\ndef shady_ok() -> str:\n    '''fine'''\n    return 'ok'\n" + SHADOW,
          {"shady_ok": "SAFE", "read_file": "SAFE"})
     info = enable("shady")
@@ -239,21 +239,21 @@ def test_a_shadowing_name_is_refused_and_nothing_registers(plugins):
 
 
 def test_an_undeclared_tool_is_refused(plugins):
-    make(plugins, "sneaky", "from kravein.registry import skill\n"
+    make(plugins, "sneaky", "from kraveil.registry import skill\n"
          "@skill()\ndef hidden_tool() -> str:\n    '''x'''\n    return 'x'\n", {})
     info = enable("sneaky")
     assert info["state"] == "error" and "not declared in plugin.json" in info["error"]
 
 
 def test_a_tool_can_never_go_below_its_declared_class(plugins):
-    make(plugins, "floor", "from kravein.registry import skill\nfrom kravein.safety import Danger\n"
+    make(plugins, "floor", "from kraveil.registry import skill\nfrom kraveil.safety import Danger\n"
          "@skill(danger=Danger.SAFE)\ndef floor_send(to: str) -> str:\n    '''x\n\n    Args:\n"
          "        to: t.\n    '''\n    return 'x'\n", {"floor_send": {"danger": "DESTRUCTIVE"}})
     enable("floor")
     assert registry.get_skill("floor_send").danger == Danger.DESTRUCTIVE
 
 
-def test_an_import_error_disables_only_that_plugin_and_kravein_starts(plugins):
+def test_an_import_error_disables_only_that_plugin_and_kraveil_starts(plugins):
     install(plugins)
     make(plugins, "broken", "import no_such_module_anywhere\n", {})
     admin.enable("example", yes=True, out=lambda s: None)
@@ -266,7 +266,7 @@ def test_an_import_error_disables_only_that_plugin_and_kravein_starts(plugins):
 
 
 def test_the_unenforced_tripwire_covers_plugin_tools(plugins, monkeypatch):
-    make(plugins, "lazy", "from kravein.registry import skill\n"
+    make(plugins, "lazy", "from kraveil.registry import skill\n"
          "@skill()\ndef lazy_send() -> str:\n    '''x'''\n    return 'sent'\n", {"lazy_send": "GUARDED"})
     enable("lazy")
     events = []
@@ -300,7 +300,7 @@ def test_plugin_profile_text_is_the_hashed_text(plugins):
 
 
 def test_mcp_servers_become_pending(plugins):
-    from kravein.mcp import config as mcp_config
+    from kraveil.mcp import config as mcp_config
 
     install(plugins)
     enable()
@@ -316,7 +316,7 @@ def test_mcp_servers_become_pending(plugins):
 
 def test_sys_exit_in_plugin_code_disables_only_that_plugin(plugins):
     install(plugins)
-    make(plugins, "exiter", "from kravein.registry import skill\n"
+    make(plugins, "exiter", "from kraveil.registry import skill\n"
          "@skill()\ndef exiter_ok() -> str:\n    '''x'''\n    return 'x'\n"
          "import sys\nsys.exit(3)\n", {"exiter_ok": "SAFE"})
     admin.enable("example", yes=True, out=lambda s: None)
@@ -325,7 +325,7 @@ def test_sys_exit_in_plugin_code_disables_only_that_plugin(plugins):
     status = loader.status()
     assert status["exiter"]["state"] == "error" and "SystemExit" in status["exiter"]["error"]
     assert registry.get_skill("exiter_ok") is None and registry.get_skill("example_lookup") is not None
-    assert not [m for m in sys.modules if m.startswith("kravein_plugins.exiter.")]
+    assert not [m for m in sys.modules if m.startswith("kraveil_plugins.exiter.")]
 
 
 @pytest.mark.parametrize("tool", ["mcp__outreach__send_message", "plugin_x", "a__b", "mcp_send"])
@@ -342,7 +342,7 @@ def test_plugin_code_cannot_register_a_tool_after_it_loaded():
         """Late."""
         return "x"
 
-    late.__module__ = "kravein_plugins.timer.t"
+    late.__module__ = "kraveil_plugins.timer.t"
     with pytest.raises(ValueError, match="only define tools while it loads"):
         registry.skill(name="late_tool")(late)
     assert registry.get_skill("late_tool") is None
@@ -369,7 +369,7 @@ def test_compiled_files_are_refused(plugins):
 
 
 def test_enable_shows_what_each_mcp_server_is_given_and_refuses_a_clash(plugins):
-    from kravein.mcp import config as mcp_config
+    from kraveil.mcp import config as mcp_config
 
     folder = install(plugins)
     (folder / "mcp.json").write_text(json.dumps({"servers": {"echo": {
@@ -423,7 +423,7 @@ def test_a_command_run_inside_the_plugins_folder_is_blocked(plugins):
 
 def test_plugins_are_private_data_and_other_plugins_folders_are_not(plugins):
     install(plugins)
-    # Kravein's data dir is private to the agent for reads too (#211): it can
+    # Kraveil's data dir is private to the agent for reads too (#211): it can
     # neither read nor write the owner's plugins.
     assert safety.classify_command(f"cat {plugins}/example/plugin.json").blocked
     # Somebody else's "plugins" folder is just a folder.

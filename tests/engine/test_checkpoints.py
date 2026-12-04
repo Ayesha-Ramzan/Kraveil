@@ -13,8 +13,8 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
 
-from kravein import audit, config, registry, safety  # noqa: E402
-from kravein.agents import checkpoints as ck, delegate as dg, tasks  # noqa: E402
+from kraveil import audit, config, registry, safety  # noqa: E402
+from kraveil.agents import checkpoints as ck, delegate as dg, tasks  # noqa: E402
 from conftest import _agent_with  # noqa: E402
 from test_delegate import (  # noqa: E402
     _zz_skills, call, orchestrate, say, setting,  # noqa: F401  (fixture is autouse there)
@@ -27,9 +27,9 @@ def env(tmp_path, monkeypatch):
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setattr(config, "STATE_DIR", tmp_path / "state")
-    monkeypatch.setattr(config, "CONFIG_DIR", home / ".config" / "kravein")
-    monkeypatch.setattr(config, "DATA_DIR", home / ".local" / "share" / "kravein")
-    monkeypatch.setattr(config, "WORKSPACE_DIR", home / ".local" / "share" / "kravein" / "workspace")
+    monkeypatch.setattr(config, "CONFIG_DIR", home / ".config" / "kraveil")
+    monkeypatch.setattr(config, "DATA_DIR", home / ".local" / "share" / "kraveil")
+    monkeypatch.setattr(config, "WORKSPACE_DIR", home / ".local" / "share" / "kraveil" / "workspace")
     monkeypatch.setattr(config, "AUDIT_LOG", tmp_path / "audit.jsonl")
     monkeypatch.setattr(audit, "_fd", None)
     monkeypatch.setattr(ck, "_run_bytes", {})
@@ -441,7 +441,7 @@ def test_undo_is_a_destructive_skill_for_system_ops_and_the_orchestrator_only():
     entry = registry.get_skill("undo_changes")
     assert entry.danger == safety.Danger.DESTRUCTIVE
     assert "undo_changes" not in {d["name"] for d in registry.tool_declarations()}
-    from kravein.agents import load_profile
+    from kraveil.agents import load_profile
     for name, expect in (("system-ops", True), ("orchestrator", True), ("research", False),
                          ("reviewer", False)):
         assert ("undo_changes" in registry.resolve_tools(load_profile(name).tools)) is expect
@@ -481,7 +481,7 @@ def test_task_status_lists_undo_available(env, monkeypatch):
 
 # -- owner instructions ---------------------------------------------------------------
 
-def test_kravein_md_is_injected_into_every_profiles_prompt(env):
+def test_kraveil_md_is_injected_into_every_profiles_prompt(env):
     path = config.owner_instructions_path()
     path.parent.mkdir(parents=True)
     path.write_text("Always answer in haiku.\nNever touch ~/Photos.\n")
@@ -492,7 +492,7 @@ def test_kravein_md_is_injected_into_every_profiles_prompt(env):
         assert prompt.index("## Owner instructions") > prompt.index("This machine")
 
 
-def test_no_kravein_md_means_no_section(env):
+def test_no_kraveil_md_means_no_section(env):
     a, _ = _agent_with([], profile="system-ops")
     assert "Owner instructions" not in a.system_prompt()
     path = config.owner_instructions_path()
@@ -501,7 +501,7 @@ def test_no_kravein_md_means_no_section(env):
     assert config.owner_instructions() == ("", 0) and "Owner instructions" not in a.system_prompt()
 
 
-def test_kravein_md_is_capped_with_a_note(env):
+def test_kraveil_md_is_capped_with_a_note(env):
     path = config.owner_instructions_path()
     path.parent.mkdir(parents=True)
     path.write_text("x" * 9000)
@@ -511,7 +511,7 @@ def test_kravein_md_is_capped_with_a_note(env):
     assert "only the first 4000 characters" in a.system_prompt()
 
 
-def test_the_agent_can_neither_read_nor_write_kravein_md(env):
+def test_the_agent_can_neither_read_nor_write_kraveil_md(env):
     path = config.owner_instructions_path()
     path.parent.mkdir(parents=True)
     path.write_text("owner only")
@@ -529,7 +529,7 @@ def test_the_agent_can_neither_read_nor_write_kravein_md(env):
 
 
 def test_doctor_reports_the_instructions_file(env, capsys, monkeypatch):
-    from kravein import cli
+    from kraveil import cli
 
     monkeypatch.setattr(cli, "client", lambda: type("C", (), {"status": lambda s: "ok"})())
     try:
@@ -539,7 +539,7 @@ def test_doctor_reports_the_instructions_file(env, capsys, monkeypatch):
     assert "Owner instructions" in capsys.readouterr().out
     path = config.owner_instructions_path()
     # doctor's sandbox probe (#235) runs platform.shell, which creates the
-    # config dir, as `kravein doctor` always did through main().
+    # config dir, as `kraveil doctor` always did through main().
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("hello owner")
     try:

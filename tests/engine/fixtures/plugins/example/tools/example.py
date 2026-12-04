@@ -2,9 +2,9 @@
 
 import os
 
-from kravein import safety
-from kravein.registry import skill
-from kravein.safety import Danger, Verdict
+from kraveil import safety
+from kraveil.registry import skill
+from kraveil.safety import Danger, Verdict
 
 
 @skill(danger=Danger.SAFE)

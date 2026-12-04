@@ -18,11 +18,11 @@ from pathlib import Path
 
 import pytest
 
-from kravein import config, registry, safety
-from kravein.platform import sandbox as sbx
-from kravein.platform import shell as platform_shell
-from kravein.safety import Danger, Verdict
-from kravein.skills import shell as sh
+from kraveil import config, registry, safety
+from kraveil.platform import sandbox as sbx
+from kraveil.platform import shell as platform_shell
+from kraveil.safety import Danger, Verdict
+from kraveil.skills import shell as sh
 
 REAL_HOME = Path.home()
 HAVE_BWRAP = sbx.status().available
@@ -154,7 +154,7 @@ def test_argv_has_every_boundary_flag_in_a_safe_order(monkeypatch, tmp_path):
     assert argv[-3:] == ["/bin/sh", "-c", "echo hi"] and argv[-4] == "--"
     setenv = {argv[i + 1]: argv[i + 2] for i, a in enumerate(argv) if a == "--setenv"}
     assert "DBUS_SESSION_BUS_ADDRESS" not in setenv and "WAYLAND_DISPLAY" not in setenv
-    assert setenv["KRAVEIN_GROUP_TAG"] == "tag123" and setenv["KRAVEIN_SANDBOX"] == "1"
+    assert setenv["KRAVEIL_GROUP_TAG"] == "tag123" and setenv["KRAVEIL_SANDBOX"] == "1"
 
 
 def test_socket_masks_come_last_and_cover_sockets(tmp_path, monkeypatch):
@@ -195,7 +195,7 @@ def test_real_the_result_says_it_ran_sandboxed():
 
 @real
 def test_real_writing_under_home_fails_and_leaves_no_file():
-    marker = REAL_HOME / f".kravein-sandbox-test-{secrets.token_hex(4)}"
+    marker = REAL_HOME / f".kraveil-sandbox-test-{secrets.token_hex(4)}"
     try:
         out = box(f"echo x > {marker}; echo rc=$?", working_directory=str(REAL_HOME))
         assert "Read-only file system" in out and "rc=1" in out
@@ -212,7 +212,7 @@ def test_real_writes_to_the_working_directory_fail(env):
 
 @real
 def test_real_tmp_is_a_throwaway_tmpfs():
-    name = f"kravein-sbx-{secrets.token_hex(4)}"
+    name = f"kraveil-sbx-{secrets.token_hex(4)}"
     out = box(f"echo hi > /tmp/{name} && cat /tmp/{name}")
     assert "hi" in out and not Path("/tmp", name).exists()
 
@@ -282,7 +282,7 @@ def test_real_socket_and_agent_variables_do_not_exist_inside(monkeypatch):
     out = box("env")
     for k in leaks:
         assert f"{k}=" not in out, k
-    assert "sekrit" not in out and "KRAVEIN_SANDBOX=1" in out
+    assert "sekrit" not in out and "KRAVEIL_SANDBOX=1" in out
 
 
 @real
@@ -477,7 +477,7 @@ def test_real_an_explicit_secret_read_still_returns_the_real_content(env):
 def test_real_sockets_in_shared_dirs_and_deep_in_home_are_masked(env):
     deep = env / "a" / "b" / "c" / "d" / "e"
     deep.mkdir(parents=True)
-    shared = Path("/var/tmp") / f"kravein-sbx-{secrets.token_hex(4)}.sock"
+    shared = Path("/var/tmp") / f"kraveil-sbx-{secrets.token_hex(4)}.sock"
     socks = []
     for path in (deep / "x.sock", shared):
         srv = socket.socket(socket.AF_UNIX)
@@ -591,7 +591,7 @@ def test_a_finished_job_is_remembered_as_dead_and_not_rescanned(monkeypatch):
 
 
 @real
-def test_real_kravein_dirs_stay_hidden_when_cwd_is_inside_them(tmp_path, monkeypatch):
+def test_real_kraveil_dirs_stay_hidden_when_cwd_is_inside_them(tmp_path, monkeypatch):
     # The default workspace lives under DATA_DIR; a cwd there used to switch the
     # mask off for the whole directory, exposing memory.json to opaque code.
     data = tmp_path / "data"
@@ -616,9 +616,9 @@ def outside_tmp_home(monkeypatch):
     base = Path(__file__).resolve().parent / f".sbx-home-{secrets.token_hex(4)}"
     base.mkdir()
     monkeypatch.setenv("HOME", str(base))
-    monkeypatch.setattr(config, "CONFIG_DIR", base / ".config" / "kravein")
-    monkeypatch.setattr(config, "STATE_DIR", base / ".local" / "state" / "kravein")
-    monkeypatch.setattr(config, "DATA_DIR", base / ".local" / "share" / "kravein")
+    monkeypatch.setattr(config, "CONFIG_DIR", base / ".config" / "kraveil")
+    monkeypatch.setattr(config, "STATE_DIR", base / ".local" / "state" / "kraveil")
+    monkeypatch.setattr(config, "DATA_DIR", base / ".local" / "share" / "kraveil")
     sbx._scan_cache.clear()
     yield base
     shutil.rmtree(base, ignore_errors=True)
@@ -628,9 +628,9 @@ _PRIVATE = [
     ".config/google-chrome/Default/Cookies",
     ".config/chromium/Default/Cookies",
     ".mozilla/firefox/p.default/cookies.sqlite",
-    ".config/kravein/api_keys.json",
-    ".local/state/kravein/audit.jsonl",
-    ".local/share/kravein/chrome-profile/Default/Cookies",
+    ".config/kraveil/api_keys.json",
+    ".local/state/kraveil/audit.jsonl",
+    ".local/share/kraveil/chrome-profile/Default/Cookies",
     ".local/share/keyrings/login.keyring",
     ".config/Signal/config.json",
     ".bash_history",

@@ -9,7 +9,7 @@ import time
 import pytest
 import requests
 
-from kravein import audit, config, llm
+from kraveil import audit, config, llm
 
 
 class _Resp:
@@ -72,7 +72,7 @@ def test_key_resolution_from_env_and_file(monkeypatch, tmp_path):
     monkeypatch.undo()  # undo the autouse stub: exercise the real reader
     monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
     monkeypatch.delenv("OPENCODE_ZEN_API_KEY", raising=False)
-    monkeypatch.delenv("KRAVEIN_OPENCODE_ZEN_API_KEY", raising=False)
+    monkeypatch.delenv("KRAVEIL_OPENCODE_ZEN_API_KEY", raising=False)
     assert config.zen_api_key() == ""
     (tmp_path / "api_keys.json").write_text(json.dumps({"opencode_zen_api_key": "from-file"}))
     assert config.zen_api_key() == "from-file"
@@ -184,7 +184,7 @@ def test_unparseable_api_keys_file_warns_without_leaking(monkeypatch, tmp_path, 
     monkeypatch.setattr(config, "CONFIG_DIR", tmp_path)
     monkeypatch.setattr(config, "_warned_keys_files", set())
     monkeypatch.delenv("OPENCODE_ZEN_API_KEY", raising=False)
-    monkeypatch.delenv("KRAVEIN_OPENCODE_ZEN_API_KEY", raising=False)
+    monkeypatch.delenv("KRAVEIL_OPENCODE_ZEN_API_KEY", raising=False)
     (tmp_path / "api_keys.json").write_text(
         '{"gemini_api_key": "sekret-one"\n "opencode_zen_api_key": "sekret-two"}'
     )
@@ -200,7 +200,7 @@ def test_unparseable_api_keys_file_warns_without_leaking(monkeypatch, tmp_path, 
 
 
 def test_zen_is_a_known_provider_for_the_skill():
-    from kravein.skills import llm_admin
+    from kraveil.skills import llm_admin
 
     assert "zen" in llm_admin.KNOWN_PROVIDERS
 

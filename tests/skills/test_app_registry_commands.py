@@ -13,8 +13,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from kravein import audit, config, safety  # noqa: E402
-from kravein.platform import appreg, apps, commands  # noqa: E402
+from kraveil import audit, config, safety  # noqa: E402
+from kraveil.platform import appreg, apps, commands  # noqa: E402
 from conftest import _FakeBackend, _FakeWindow, fake_desktop  # noqa: E402,F401
 
 
@@ -50,7 +50,7 @@ def machine(tmp_path, monkeypatch):
     sysbin = tmp_path / "sysbin"
     _exe(sysbin, "ls")
     monkeypatch.setenv("PATH", str(sysbin))
-    from kravein.platform import shell
+    from kraveil.platform import shell
     shell.clear_which_cache()
     apps.index.cache_clear()
     monkeypatch.setattr(apps, "_default_handler", lambda *a: "")
@@ -91,12 +91,12 @@ def test_browser_preference_uses_xdg_default(machine, monkeypatch):
 
 
 def test_open_terminal_skill_uses_preferred(machine, monkeypatch):
-    from kravein.skills import terminal as term
+    from kraveil.skills import terminal as term
 
     monkeypatch.setattr(config, "get", lambda k, d=None: d)
     monkeypatch.setattr(term.shell if hasattr(term, "shell") else apps.shell,
                         "have", lambda b: True, raising=False)
-    monkeypatch.setattr("kravein.platform.shell.have", lambda b: True)
+    monkeypatch.setattr("kraveil.platform.shell.have", lambda b: True)
     assert term._pick_terminal() == "kitty"
 
 
@@ -197,7 +197,7 @@ def test_last_program(machine):
 
 
 def test_run_command_fails_fast_on_unknown_program(machine, monkeypatch):
-    from kravein.skills import shell as sh
+    from kraveil.skills import shell as sh
 
     ran = []
     monkeypatch.setattr(sh.shell_platform, "run", lambda *a, **k: ran.append(a))
@@ -222,7 +222,7 @@ def test_interpreted_script_matches_by_argv(monkeypatch, tmp_path):
 
 
 def test_type_into_terminal_reports_unverified_when_no_process(fake_desktop, monkeypatch, machine):
-    from kravein.skills import terminal as term
+    from kraveil.skills import terminal as term
 
     _exe(machine / ".local" / "bin", "agy")
     monkeypatch.setattr(term, "own_pids", lambda: set())
@@ -240,7 +240,7 @@ def test_type_into_terminal_reports_unverified_when_no_process(fake_desktop, mon
 
 
 def test_type_into_terminal_reports_evidence(fake_desktop, monkeypatch, machine):
-    from kravein.skills import terminal as term
+    from kraveil.skills import terminal as term
 
     _exe(machine / ".local" / "bin", "agy")
     monkeypatch.setattr(term, "own_pids", lambda: set())
@@ -256,7 +256,7 @@ def test_type_into_terminal_reports_evidence(fake_desktop, monkeypatch, machine)
 
 
 def test_type_into_terminal_never_types_an_unknown_program(fake_desktop, monkeypatch, machine):
-    from kravein.skills import terminal as term
+    from kraveil.skills import terminal as term
 
     monkeypatch.setattr(term, "own_pids", lambda: set())
     monkeypatch.setattr(term.inputs, "backend_name", lambda: "ydotool")
@@ -320,7 +320,7 @@ def test_concurrent_learns_lose_nothing(machine):
 
 
 def test_forget_app_skill(machine):
-    from kravein.skills import apps as sk
+    from kraveil.skills import apps as sk
 
     appreg.learn(["zed"], kind="cli", ident="/bin/sh", display="zed")
     assert "Forgot" in sk.forget_app("Zed")

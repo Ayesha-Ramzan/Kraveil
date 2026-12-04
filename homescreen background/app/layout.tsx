@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Kravein Orb UI",
+  title: "Kraveil Orb UI",
   description: "An interactive holographic orb built with Three.js and Next.js",
 };
 

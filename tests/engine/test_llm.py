@@ -14,8 +14,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from kravein import llm, registry, safety  # noqa: E402,F401
-from kravein.safety import Danger  # noqa: E402,F401
+from kraveil import llm, registry, safety  # noqa: E402,F401
+from kraveil.safety import Danger  # noqa: E402,F401
 from conftest import _agent_with  # noqa: E402
 
 
@@ -141,7 +141,7 @@ def test_agent_preserves_signatures_in_its_transcript():
 
 
 def test_gemini_default_model_is_not_the_retired_one():
-    from kravein import config
+    from kraveil import config
 
     # gemini-2.5-flash returns 404 for keys created after its retirement.
     assert config.get("llm.gemini_model") != "gemini-2.5-flash"
@@ -172,7 +172,7 @@ def test_gemini_overload_propagates_instead_of_retrying(monkeypatch):
 
 def test_breaker_skips_a_failing_provider(monkeypatch, tmp_path):
     """An outage must cost the timeout once, not on every request."""
-    from kravein import config
+    from kraveil import config
 
     monkeypatch.setattr(config, "STATE_DIR", tmp_path)
     _real_get = config.get
@@ -214,7 +214,7 @@ def test_breaker_skips_a_failing_provider(monkeypatch, tmp_path):
 
 
 def test_breaker_survives_a_new_process(monkeypatch, tmp_path):
-    from kravein import config
+    from kraveil import config
 
     monkeypatch.setattr(config, "STATE_DIR", tmp_path)
 
@@ -222,13 +222,13 @@ def test_breaker_survives_a_new_process(monkeypatch, tmp_path):
     first._record_failure("gemini")
     first._record_failure("gemini")
 
-    # A completely separate instance, as if a new `kravein ask` had started.
+    # A completely separate instance, as if a new `kraveil ask` had started.
     second = llm.LLM()
     assert second._is_cooling("gemini"), "breaker state must persist to disk"
 
 
 def test_breaker_resets_after_a_success(monkeypatch, tmp_path):
-    from kravein import config
+    from kraveil import config
 
     monkeypatch.setattr(config, "STATE_DIR", tmp_path)
     _real_get = config.get
@@ -249,7 +249,7 @@ def test_breaker_resets_after_a_success(monkeypatch, tmp_path):
 
 def test_breaker_never_leaves_zero_providers(monkeypatch, tmp_path):
     """If everything is cooling, try anyway rather than refusing outright."""
-    from kravein import config
+    from kraveil import config
 
     monkeypatch.setattr(config, "STATE_DIR", tmp_path)
     facade = llm.LLM()
@@ -274,7 +274,7 @@ def test_default_provider_is_zen_then_cline_not_gemini():
     It stays configured for voice (Live native-audio) and vision only. Since
     2026-11-01 Zen (DeepSeek V4.1 Flash) leads the text chain, Cline behind it.
     """
-    from kravein import config
+    from kraveil import config
 
     llm_defaults = config.DEFAULT_SETTINGS["llm"]
     assert llm_defaults["provider"] == "zen"
@@ -288,7 +288,7 @@ def test_default_provider_is_zen_then_cline_not_gemini():
 
 
 def test_gemini_remains_available_for_voice_and_vision():
-    from kravein import config, live
+    from kraveil import config, live
 
     # Removing Gemini from the text chain must not touch the voice pipeline.
     assert live.LIVE_MODEL == "models/gemini-3.1-flash-live-preview"
@@ -299,7 +299,7 @@ def test_gemini_remains_available_for_voice_and_vision():
 
 def test_provider_order_is_exclusive(monkeypatch):
     """A provider left out of provider_order is left out on purpose."""
-    from kravein import config
+    from kraveil import config
 
     facade = llm.LLM()
     monkeypatch.setattr(
@@ -316,7 +316,7 @@ def test_provider_order_is_exclusive(monkeypatch):
 
 def test_failover_hands_gemini_503_to_cline(monkeypatch, tmp_path):
     """The whole point: one clear hop when Gemini is overloaded."""
-    from kravein import config
+    from kraveil import config
 
     # Isolate breaker state so a real outage on this machine cannot leak in.
     monkeypatch.setattr(config, "STATE_DIR", tmp_path)
@@ -356,7 +356,7 @@ def test_failover_hands_gemini_503_to_cline(monkeypatch, tmp_path):
 
 
 def test_live_fallback_chain_is_audio_capable():
-    from kravein import live
+    from kraveil import live
 
     assert live.LIVE_MODEL in live.LIVE_FALLBACKS
     assert live.LIVE_FALLBACKS[0] == live.LIVE_MODEL

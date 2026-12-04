@@ -11,9 +11,9 @@ import os
 
 import pytest
 
-from kravein import registry
-from kravein.agent import Agent
-from kravein.skills import files  # noqa: F401  (registers the skills)
+from kraveil import registry
+from kraveil.agent import Agent
+from kraveil.skills import files  # noqa: F401  (registers the skills)
 
 
 @pytest.fixture

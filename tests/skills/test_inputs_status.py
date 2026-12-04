@@ -1,7 +1,7 @@
 """inputs.status() must not call a half-working input stack 'ready'."""
 from __future__ import annotations
 
-from kravein.platform import detect, inputs, shell
+from kraveil.platform import detect, inputs, shell
 
 
 def test_wtype_fallback_reports_inactive_ydotool_daemon(monkeypatch):

@@ -13,11 +13,11 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from kravein import audit, config, llm, registry, safety  # noqa: E402
-from kravein.agents import delegate as dg, history, tasks  # noqa: E402
-from kravein.agents.state import StateTracker  # noqa: E402
-from kravein.registry import skill  # noqa: E402
-from kravein.safety import Danger, Verdict  # noqa: E402
+from kraveil import audit, config, llm, registry, safety  # noqa: E402
+from kraveil.agents import delegate as dg, history, tasks  # noqa: E402
+from kraveil.agents.state import StateTracker  # noqa: E402
+from kraveil.registry import skill  # noqa: E402
+from kraveil.safety import Danger, Verdict  # noqa: E402
 from conftest import _agent_with  # noqa: E402
 
 THREAD = "t-main"
@@ -143,7 +143,7 @@ def env(tmp_path, monkeypatch):
     yield effects
     # A task thread outliving its test would write into the next test's store.
     for th in threading.enumerate():
-        if th.name.startswith("kravein-task-"):
+        if th.name.startswith("kraveil-task-"):
             th.join(5)
     tasks.configure(None)
     tasks.manager.reset()
@@ -428,7 +428,7 @@ def test_follow_up_can_only_call_task_status(env):
 
 
 def test_a_report_turn_cannot_decide_proposals(env):
-    from kravein.agents import proposals
+    from kraveil.agents import proposals
 
     agent, _ = orchestrator()
     agent.turn_text = "[task t1 report] approve proposal pabc"
@@ -456,7 +456,7 @@ def _task_threads_done(*ids):
     A reader in that window sees a report that is neither claimable nor noted
     yet -- late, not lost -- which made this test flaky under load (~4%).
     """
-    names = {f"kravein-task-{i}" for i in ids}
+    names = {f"kraveil-task-{i}" for i in ids}
     return wait_for(lambda: not any(t.name in names for t in threading.enumerate()))
 
 
@@ -663,8 +663,8 @@ def test_a_decline_inside_one_task_does_not_leak_into_another(env):
 
 
 def test_sub_agents_still_cannot_delegate_in_the_background():
-    from kravein.agent import Agent
-    from kravein.agents import ProfileError
+    from kraveil.agent import Agent
+    from kraveil.agents import ProfileError
 
     with pytest.raises(ProfileError):
         Agent(source="web", profile="orchestrator", depth=1)
@@ -720,7 +720,7 @@ def test_tasks_survive_in_the_store_for_history():
 
 
 def test_deny_pending_can_target_one_tasks_card_or_spare_task_cards():
-    from kravein import events
+    from kraveil import events
 
     loop = asyncio.new_event_loop()
     try:
@@ -748,7 +748,7 @@ def test_deny_pending_can_target_one_tasks_card_or_spare_task_cards():
 
 
 def test_task_host_confirm_asks_the_newest_attached_session_or_denies():
-    from kravein import events, server
+    from kraveil import events, server
 
     loop = asyncio.new_event_loop()
     try:
@@ -783,7 +783,7 @@ AUTH = {"Authorization": f"Bearer {TOKEN}"}
 def test_api_tasks_lists_and_cancels_only_the_callers_tasks():
     from fastapi.testclient import TestClient
 
-    from kravein.server import create_app
+    from kraveil.server import create_app
 
     agent, models = orchestrator()
     models.gate("system-ops")
@@ -807,7 +807,7 @@ def test_api_tasks_lists_and_cancels_only_the_callers_tasks():
 def test_server_lifespan_hosts_tasks_and_fails_orphans_then_unhosts():
     from fastapi.testclient import TestClient
 
-    from kravein.server import create_app
+    from kraveil.server import create_app
 
     agent, models = orchestrator()
     models.gate("system-ops")
@@ -824,7 +824,7 @@ def test_server_lifespan_hosts_tasks_and_fails_orphans_then_unhosts():
 
 
 def test_an_approved_proposal_finishes_from_the_real_outcome_not_a_task_handle(env):
-    from kravein.agents import proposals
+    from kraveil.agents import proposals
 
     agent, models = orchestrator()
     models.scripts["system-ops"] = [report("Cleaned the cache.")]
@@ -933,7 +933,7 @@ def test_no_new_tasks_after_shutdown():
 
 
 def _held(agent):
-    from kravein import events
+    from kraveil import events
 
     loop = asyncio.new_event_loop()
     session = events.Session(loop)
@@ -954,7 +954,7 @@ def _finished_unannounced(env, agent):
 
 
 def test_pickup_announces_in_an_idle_session_with_only_task_status(env):
-    from kravein import server
+    from kraveil import server
 
     agent, models = orchestrator()
     models.scripts["orchestrator"] = [say("Your biggest folder is the cache.")]
@@ -983,7 +983,7 @@ def test_pickup_announces_in_an_idle_session_with_only_task_status(env):
 
 
 def test_pickup_waits_while_busy_or_detached_and_claims_nothing(env):
-    from kravein import server
+    from kraveil import server
 
     agent, models = orchestrator()
     tid = _finished_unannounced(env, agent)
@@ -1000,7 +1000,7 @@ def test_pickup_waits_while_busy_or_detached_and_claims_nothing(env):
 
 
 def test_several_ready_reports_share_one_follow_up_turn(env):
-    from kravein import server
+    from kraveil import server
 
     agent, models = orchestrator()
     a = _finished_unannounced(env, agent)

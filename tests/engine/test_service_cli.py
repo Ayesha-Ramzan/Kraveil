@@ -1,26 +1,26 @@
-"""`kravein start|stop|status|pair|phones|open|logs` (#76), systemctl and HTTP stubbed."""
+"""`kraveil start|stop|status|pair|phones|open|logs` (#76), systemctl and HTTP stubbed."""
 
 import socket
 import time
 
 import pytest
 
-from kravein import cli, service
-from kravein.platform import shell
+from kraveil import cli, service
+from kraveil.platform import shell
 
 
 @pytest.fixture
 def installed(tmp_path, monkeypatch):
-    unit = tmp_path / "kravein-web.service"
+    unit = tmp_path / "kraveil-web.service"
     unit.write_text("[Unit]\n")
     env = tmp_path / "web.env"
-    env.write_text("KRAVEIN_LAN_HOST=192.168.1.20\n")
+    env.write_text("KRAVEIL_LAN_HOST=192.168.1.20\n")
     monkeypatch.setattr(service, "unit_path", lambda: unit)
     monkeypatch.setattr(service, "web_env_path", lambda: env)
     monkeypatch.setattr(service, "_scheme", lambda: "https")
     # The configured address must look held, or current_host() (#105) treats it
     # as stale and resolves to whatever this dev machine really has.
-    from kravein import discovery
+    from kraveil import discovery
     monkeypatch.setattr(discovery, "interface_addresses",
                         lambda: [("wlan0", "192.168.1.20")])
     monkeypatch.setattr(discovery, "default_route_interface", lambda *a: "wlan0")
@@ -86,7 +86,7 @@ def test_start_refuses_when_port_busy(installed, monkeypatch, capsys):
 
 
 def test_serve_refuses_when_port_busy_before_binding(monkeypatch, capsys):
-    import kravein.server as server
+    import kraveil.server as server
     started = []
     monkeypatch.setattr(service, "port_busy", lambda port=service.PORT: port == 8787)
     monkeypatch.setattr(server, "serve", lambda **kw: started.append(kw) or 0)
@@ -97,7 +97,7 @@ def test_serve_refuses_when_port_busy_before_binding(monkeypatch, capsys):
 
 
 def test_serve_starts_when_port_free(monkeypatch):
-    import kravein.server as server
+    import kraveil.server as server
     started = []
     monkeypatch.setattr(service, "port_busy", lambda port=service.PORT: False)
     monkeypatch.setattr(server, "serve", lambda **kw: started.append(kw) or 0)
@@ -131,7 +131,7 @@ def test_start_waits_then_prints_url_and_phone_state(installed, monkeypatch, cap
 def test_start_reports_unit_failure(installed, monkeypatch, capsys):
     monkeypatch.setattr(service, "_systemctl", lambda *a, **k: _res(rc=1))
     assert service.start() == 1
-    assert "kravein logs" in capsys.readouterr().out
+    assert "kraveil logs" in capsys.readouterr().out
 
 
 def test_status_stopped(installed, monkeypatch, capsys):

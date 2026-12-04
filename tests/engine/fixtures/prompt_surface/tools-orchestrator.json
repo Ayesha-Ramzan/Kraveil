@@ -359,7 +359,7 @@
   }
  },
  {
-  "description": "List the phones paired with Kravein and which are connected right now. Use this to find a phone's name or id when several are connected.",
+  "description": "List the phones paired with Kraveil and which are connected right now. Use this to find a phone's name or id when several are connected.",
   "name": "list_phones",
   "parameters": {
    "properties": {},
@@ -785,7 +785,7 @@
   }
  },
  {
-  "description": "Set, list or cancel reminders (desktop notifications that fire later, even if Kravein is closed).",
+  "description": "Set, list or cancel reminders (desktop notifications that fire later, even if Kraveil is closed).",
   "name": "reminder",
   "parameters": {
    "properties": {
@@ -958,7 +958,7 @@
   }
  },
  {
-  "description": "Schedule something to happen later, once or on a repeating schedule. Fires even if Kravein is closed, because a systemd timer drives it.",
+  "description": "Schedule something to happen later, once or on a repeating schedule. Fires even if Kraveil is closed, because a systemd timer drives it.",
   "name": "schedule_job",
   "parameters": {
    "properties": {
@@ -979,7 +979,7 @@
      "type": "boolean"
     },
     "title": {
-     "description": "Heading on the notification. Default: 'Kravein'.",
+     "description": "Heading on the notification. Default: 'Kraveil'.",
      "type": "string"
     },
     "when": {
@@ -1039,7 +1039,7 @@
      "type": "string"
     },
     "title": {
-     "description": "Notification heading. Default: 'Kravein'.",
+     "description": "Notification heading. Default: 'Kraveil'.",
      "type": "string"
     },
     "urgency": {

@@ -14,15 +14,15 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from kravein import llm, registry, safety  # noqa: E402,F401
-from kravein.safety import Danger  # noqa: E402,F401
+from kraveil import llm, registry, safety  # noqa: E402,F401
+from kraveil.safety import Danger  # noqa: E402,F401
 
 
 # Platform adapters (headless-safe)
 # ---------------------------------------------------------------------------
 
 def test_environment_detection_reports_linux():
-    from kravein.platform import detect
+    from kraveil.platform import detect
 
     env = detect.environment()
     assert env.distro
@@ -31,15 +31,15 @@ def test_environment_detection_reports_linux():
 
 
 def test_shell_runner_captures_output():
-    from kravein.platform import shell
+    from kraveil.platform import shell
 
-    result = shell.run(["echo", "kravein"])
+    result = shell.run(["echo", "kraveil"])
     assert result.ok
-    assert result.stdout.strip() == "kravein"
+    assert result.stdout.strip() == "kraveil"
 
 
 def test_shell_runner_handles_a_missing_binary():
-    from kravein.platform import shell
+    from kraveil.platform import shell
 
     result = shell.run(["definitely-not-a-real-binary-xyz"])
     assert not result.ok
@@ -47,14 +47,14 @@ def test_shell_runner_handles_a_missing_binary():
 
 
 def test_shell_runner_times_out():
-    from kravein.platform import shell
+    from kraveil.platform import shell
 
     result = shell.run(["sleep", "5"], timeout=0.5)
     assert result.timed_out
 
 
 def test_desktop_entries_are_indexed():
-    from kravein.platform import apps
+    from kraveil.platform import apps
 
     entries = apps.index()
     assert entries, "no .desktop entries found"
@@ -62,7 +62,7 @@ def test_desktop_entries_are_indexed():
 
 
 def test_config_resolves_user_directories():
-    from kravein import config
+    from kraveil import config
 
     assert config.resolve_user_path("home") == Path.home()
     assert config.resolve_user_path("~/x") == Path.home() / "x"

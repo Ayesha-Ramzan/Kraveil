@@ -197,7 +197,7 @@
   }
  },
  {
-  "description": "List the phones paired with Kravein and which are connected right now. Use this to find a phone's name or id when several are connected.",
+  "description": "List the phones paired with Kraveil and which are connected right now. Use this to find a phone's name or id when several are connected.",
   "name": "list_phones",
   "parameters": {
    "properties": {},

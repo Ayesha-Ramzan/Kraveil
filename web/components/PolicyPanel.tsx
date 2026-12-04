@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Settings: how Kravein handles actions that need your yes or no.
+ * Settings: how Kraveil handles actions that need your yes or no.
  *
  * The highlighted mode is always the one the server last confirmed. Picking
  * a mode sends a request and waits; nothing is shown as selected until the

@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parent.parent
-UNIT = REPO / "systemd" / "kravein-web.service"
+UNIT = REPO / "systemd" / "kraveil-web.service"
 INSTALLER = REPO / "install-linux.sh"
 
 
@@ -26,19 +26,19 @@ def _unit() -> dict[str, list[str]]:
 
 
 def test_web_unit_runs_lan_serve_following_the_network():
-    # --follow (#105): KRAVEIN_LAN_HOST is `auto` or a preference, and the
+    # --follow (#105): KRAVEIL_LAN_HOST is `auto` or a preference, and the
     # server re-binds when the laptop changes network.
     exec_start = _unit()["ExecStart"][0]
-    assert exec_start.startswith("%h/code/Kravein/.venv/bin/python")
+    assert exec_start.startswith("%h/code/Kraveil/.venv/bin/python")
     assert exec_start.endswith(
-        "-m kravein serve --lan --follow --host ${KRAVEIN_LAN_HOST} --no-open")
-    assert "--port" not in exec_start and "KRAVEIN_PORT" not in INSTALLER.read_text()
+        "-m kraveil serve --lan --follow --host ${KRAVEIL_LAN_HOST} --no-open")
+    assert "--port" not in exec_start and "KRAVEIL_PORT" not in INSTALLER.read_text()
 
 
 def test_web_unit_env_file_is_required_and_restart_on_failure():
     unit = _unit()
     # No leading "-": a missing file must fail the start, not expand --host to "".
-    assert unit["EnvironmentFile"] == ["%h/.config/kravein/web.env"]
+    assert unit["EnvironmentFile"] == ["%h/.config/kraveil/web.env"]
     assert unit["Restart"] == ["on-failure"]
     assert "network-online.target" in unit["After"][0]
     assert unit["WantedBy"] == ["default.target"]
@@ -76,18 +76,18 @@ def test_installer_web_step_installs_but_never_enables():
     step = _web_step()
     # Owner decision: manual on/off only. Only the comments may say "enable".
     code = "\n".join(l for l in step.splitlines() if not l.lstrip().startswith("#"))
-    assert not re.search(r"systemctl --user enable\b[^\n]*kravein-web", code)
+    assert not re.search(r"systemctl --user enable\b[^\n]*kraveil-web", code)
     assert not re.search(r"\benable\b", code.replace("is-enabled", "").replace("disable", ""))
-    assert "kravein-web.service" in step and "daemon-reload" in step
+    assert "kraveil-web.service" in step and "daemon-reload" in step
     assert "umask 077" in step and 'chmod 600 "$WEB_ENV"' in step
     assert "sudo" not in step
-    assert "systemctl --user disable kravein-web.service" in step   # legacy #74 enable
+    assert "systemctl --user disable kraveil-web.service" in step   # legacy #74 enable
 
 
 def test_installer_wrapper_execs_venv_python_and_warns_off_path(tmp_path):
     step = _web_step()
     block = step.split("# The server follows the network")[0]   # wrapper + PATH check only
-    assert 'exec "%s/bin/python" -m kravein "$@"' in block
+    assert 'exec "%s/bin/python" -m kraveil "$@"' in block
     assert "is not on your PATH" in block
     script = tmp_path / "wrap.sh"
     script.write_text(
@@ -97,10 +97,10 @@ def test_installer_wrapper_execs_venv_python_and_warns_off_path(tmp_path):
     for _ in range(2):                              # idempotent on re-run
         out = subprocess.run(["bash", str(script)], capture_output=True,
                              text=True, env=env, check=True).stdout
-    wrapper = tmp_path / ".local" / "bin" / "kravein"
+    wrapper = tmp_path / ".local" / "bin" / "kraveil"
     lines = wrapper.read_text().splitlines()
     assert lines[0] == "#!/usr/bin/env bash"
-    assert lines[-1] == 'exec "/opt/k/.venv/bin/python" -m kravein "$@"'
+    assert lines[-1] == 'exec "/opt/k/.venv/bin/python" -m kraveil "$@"'
     assert wrapper.stat().st_mode & 0o111
     assert "not on your PATH" in out
 
@@ -112,7 +112,7 @@ def test_installer_wrapper_execs_venv_python_and_warns_off_path(tmp_path):
 
 
 # The docker/bridge address filter moved out of the installer into
-# kravein/discovery.py (#105); tests/engine/test_discovery.py covers it
+# kraveil/discovery.py (#105); tests/engine/test_discovery.py covers it
 # (virtual interfaces, loopback, link-local).
 
 
@@ -120,7 +120,7 @@ def test_installer_writes_auto_and_nothing_else_to_web_env(tmp_path):
     step = _web_step()
     block = step.split('mkdir -p "$JOBS_UNITS" "$CONFIG_DIR"')[1].split("# Copied with")[0]
     env = tmp_path / "web.env"
-    env.write_text("KRAVEIN_LAN_HOST=10.0.0.1\nKRAVEIN_PORT=8788\n")   # stale address + override
+    env.write_text("KRAVEIL_LAN_HOST=10.0.0.1\nKRAVEIL_PORT=8788\n")   # stale address + override
     script = tmp_path / "w.sh"
     script.write_text(
         'set -euo pipefail\nok(){ :; }\n'
@@ -128,7 +128,7 @@ def test_installer_writes_auto_and_nothing_else_to_web_env(tmp_path):
     subprocess.run(["bash", str(script)], check=True, capture_output=True)
     # Port is fixed at 8787 by the owner; the address follows the network, so
     # an address written by an older install is replaced, not kept.
-    assert env.read_text() == "KRAVEIN_LAN_HOST=auto\n"
+    assert env.read_text() == "KRAVEIL_LAN_HOST=auto\n"
     assert oct(env.stat().st_mode & 0o777) == "0o600"
 
 
@@ -180,16 +180,16 @@ def test_installer_check_without_a_known_compositor_does_not_claim_niri(tmp_path
 
 def test_installer_hints_use_real_commands():
     text = INSTALLER.read_text()
-    assert "kravein web" not in text
-    assert "kravein start" in text
+    assert "kraveil web" not in text
+    assert "kraveil start" in text
 
 
 @pytest.mark.skipif(shutil.which("systemd-analyze") is None,
                     reason="needs systemd-analyze")
 def test_web_unit_passes_systemd_verify(tmp_path):
     # Verify the unit as the installer deploys it: template path substituted.
-    deployed = tmp_path / "kravein-web.service"
-    deployed.write_text(UNIT.read_text().replace("%h/code/Kravein", str(REPO)))
+    deployed = tmp_path / "kraveil-web.service"
+    deployed.write_text(UNIT.read_text().replace("%h/code/Kraveil", str(REPO)))
     result = subprocess.run(
         ["systemd-analyze", "--user", "verify", str(deployed)],
         capture_output=True, text=True,

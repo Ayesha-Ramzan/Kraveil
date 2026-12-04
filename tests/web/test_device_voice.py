@@ -16,8 +16,8 @@ import time
 
 import pytest
 
-from kravein import live, voice, webauth
-from kravein.server import MAX_AUDIO_FRAME, _AudioOut, _is_loopback_peer
+from kraveil import live, voice, webauth
+from kraveil.server import MAX_AUDIO_FRAME, _AudioOut, _is_loopback_peer
 
 TOKEN = "test-token-device-voice"
 WS_HEADERS = {"Host": "127.0.0.1:8787"}
@@ -75,7 +75,7 @@ class FakeLive:
 def client(monkeypatch):
     from fastapi.testclient import TestClient
 
-    from kravein.server import create_app
+    from kraveil.server import create_app
 
     webauth.clear_lan_hosts()
     FakeLive.instances = []
@@ -127,7 +127,7 @@ def _wait(cond, timeout=3.0):
 
 
 def _no_voice_threads():
-    return not [t for t in threading.enumerate() if t.name.startswith("kravein-web-voice")]
+    return not [t for t in threading.enumerate() if t.name.startswith("kraveil-web-voice")]
 
 
 def test_hello_says_whether_the_page_is_on_the_laptop(client):
@@ -183,7 +183,7 @@ def test_socket_drop_ends_the_session_after_the_grace_and_leaves_no_thread(
 ):
     from fastapi.testclient import TestClient
 
-    from kravein import server
+    from kraveil import server
 
     # A drop no longer stops voice at once (#110); it does when the grace ends.
     # One portal for the whole test, or the timer's loop dies with the socket.

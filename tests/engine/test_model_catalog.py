@@ -11,7 +11,7 @@ import time
 
 import pytest
 
-from kravein import config, llm, usage
+from kraveil import config, llm, usage
 from test_model_roles import MSG, Named, facade  # noqa: F401  (fixture)
 
 
@@ -145,8 +145,8 @@ def test_probe_of_an_unavailable_provider_fails_without_calls(facade, surface):
 
 
 def test_probe_surface_is_the_orchestrators_real_prompt_and_tools():
-    from kravein import registry
-    from kravein.agents import load_profile
+    from kraveil import registry
+    from kraveil.agents import load_profile
 
     system, tools = usage._probe_surface()
     expected = registry.resolve_tools(load_profile("orchestrator").tools)
@@ -155,7 +155,7 @@ def test_probe_surface_is_the_orchestrators_real_prompt_and_tools():
 
 
 def test_cli_probe_and_list(facade, surface, monkeypatch, capsys):
-    from kravein import cli
+    from kraveil import cli
 
     monkeypatch.setattr(llm, "client", lambda: facade)
     facade.gemini = Scripted("gemini", [llm.Reply(text="ready"), tool_reply(),
@@ -227,7 +227,7 @@ def test_doctor_warns_about_an_unprobed_global_primary(facade, monkeypatch):
 
 
 def test_doctor_prints_the_model_roles_section(monkeypatch, capsys, facade):
-    from kravein import cli
+    from kraveil import cli
 
     monkeypatch.setattr(usage, "doctor_warnings", lambda facade=None: ["role 'x' needs a failover"])
     try:

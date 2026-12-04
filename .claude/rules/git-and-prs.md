@@ -7,6 +7,6 @@
 - Commit messages: imperative subject ≤ 72 chars, prefixed with the module: `skills: refuse ambiguous window targets`. Body explains why. Reference the issue: `Refs #12`.
 - One task = one PR. PR title: `<module>: <outcome>`; body uses `.github/pull_request_template.md` completely — it is your report to the orchestrator.
 - PR description must include real verification output (commands + pass/fail counts), not claims.
-- Do not commit build output other than `kravein/web-dist/` (web agent only), local env files, secrets, or IDE files.
+- Do not commit build output other than `kraveil/web-dist/` (web agent only), local env files, secrets, or IDE files.
 - Merge method: squash (orchestrator only). The agent then runs `/sync-after-merge`, which recreates its branch from the new `origin/main`.
 - The remote is a private repository. Nothing is pushed by an agent until its task is verified.

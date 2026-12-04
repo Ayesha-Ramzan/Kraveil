@@ -14,15 +14,15 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from kravein import llm, registry, safety  # noqa: E402,F401
-from kravein.safety import Danger  # noqa: E402,F401
+from kraveil import llm, registry, safety  # noqa: E402,F401
+from kraveil.safety import Danger  # noqa: E402,F401
 
 
 # Voice
 # ---------------------------------------------------------------------------
 
 def test_tts_player_cannot_be_broken_by_user_config():
-    from kravein.platform import tts
+    from kraveil.platform import tts
 
     player = tts._player()
     if player and player[0] == "mpv":
@@ -35,7 +35,7 @@ def test_mic_rms_distinguishes_silence_from_signal():
     import array
     import math
 
-    from kravein.platform import mic
+    from kraveil.platform import mic
 
     silence = array.array("h", [0] * 800).tobytes()
     assert mic._rms(silence) < 0.001
@@ -50,7 +50,7 @@ def test_mic_writes_a_readable_wav(tmp_path):
     import array
     import wave
 
-    from kravein.platform import mic
+    from kraveil.platform import mic
 
     pcm = array.array("h", [100] * mic.SAMPLE_RATE).tobytes()
     path = tmp_path / "x.wav"
@@ -63,7 +63,7 @@ def test_mic_writes_a_readable_wav(tmp_path):
 
 
 def test_mic_record_commands_are_16k_mono():
-    from kravein.platform import mic
+    from kraveil.platform import mic
 
     for tool in ("pw-record", "parec", "arecord", "ffmpeg"):
         command = mic._record_command(tool)
@@ -73,7 +73,7 @@ def test_mic_record_commands_are_16k_mono():
 
 
 def test_voice_shortens_long_replies():
-    from kravein.voice import _shorten_for_speech
+    from kraveil.voice import _shorten_for_speech
 
     long_text = "First sentence here. " + ("padding words " * 200)
     out = _shorten_for_speech(long_text, 120)
@@ -86,19 +86,19 @@ def test_voice_shortens_long_replies():
 
 
 def test_voice_wake_word_gating():
-    from kravein.voice import VoiceConfig, VoiceSession
+    from kraveil.voice import VoiceConfig, VoiceSession
 
-    session = VoiceSession(settings=VoiceConfig(wake_word="kravein"))
+    session = VoiceSession(settings=VoiceConfig(wake_word="kraveil"))
 
-    handled, command = session._wake_word_ok("kravein what is the time")
-    assert handled and "kravein" not in command.lower()
+    handled, command = session._wake_word_ok("kraveil what is the time")
+    assert handled and "kraveil" not in command.lower()
 
     handled, _ = session._wake_word_ok("what is the time")
     assert not handled
 
 
 def test_voice_without_wake_word_passes_everything_through():
-    from kravein.voice import VoiceConfig, VoiceSession
+    from kraveil.voice import VoiceConfig, VoiceSession
 
     session = VoiceSession(settings=VoiceConfig(wake_word=""))
     handled, command = session._wake_word_ok("turn the volume down")
@@ -106,15 +106,15 @@ def test_voice_without_wake_word_passes_everything_through():
 
 
 def test_voice_stop_phrases_are_recognised():
-    from kravein import voice
+    from kraveil import voice
 
     assert any(p in "ok stop listening now" for p in voice.STOP_PHRASES)
     assert not any(p in "what is my disk usage" for p in voice.STOP_PHRASES)
 
 
 def test_voice_confirmation_accepts_spoken_yes(monkeypatch):
-    from kravein.voice import VoiceSession
-    from kravein.safety import Danger
+    from kraveil.voice import VoiceSession
+    from kraveil.safety import Danger
 
     session = VoiceSession()
     session.settings.speak_replies = False
@@ -123,8 +123,8 @@ def test_voice_confirmation_accepts_spoken_yes(monkeypatch):
 
 
 def test_voice_confirmation_accepts_spoken_no(monkeypatch):
-    from kravein.voice import VoiceSession
-    from kravein.safety import Danger
+    from kraveil.voice import VoiceSession
+    from kraveil.safety import Danger
 
     session = VoiceSession()
     session.settings.speak_replies = False
@@ -133,8 +133,8 @@ def test_voice_confirmation_accepts_spoken_no(monkeypatch):
 
 
 def test_voice_confirmation_cancels_when_nothing_is_heard(monkeypatch):
-    from kravein.voice import VoiceSession
-    from kravein.safety import Danger
+    from kraveil.voice import VoiceSession
+    from kraveil.safety import Danger
 
     session = VoiceSession()
     session.settings.speak_replies = False
@@ -144,8 +144,8 @@ def test_voice_confirmation_cancels_when_nothing_is_heard(monkeypatch):
 
 
 def test_voice_session_stops_on_repeated_empty_capture(monkeypatch):
-    from kravein import voice
-    from kravein.platform import mic, stt
+    from kraveil import voice
+    from kraveil.platform import mic, stt
 
     monkeypatch.setattr(stt, "preload", lambda: "stubbed")
     monkeypatch.setattr(
@@ -161,8 +161,8 @@ def test_voice_session_stops_on_repeated_empty_capture(monkeypatch):
 
 
 def test_voice_readiness_reports_each_missing_piece(monkeypatch):
-    from kravein import voice
-    from kravein.platform import mic, stt, tts
+    from kraveil import voice
+    from kraveil.platform import mic, stt, tts
 
     monkeypatch.setattr(mic, "backend_name", lambda: "")
     monkeypatch.setattr(stt, "backend_name", lambda: "")
@@ -174,7 +174,7 @@ def test_voice_readiness_reports_each_missing_piece(monkeypatch):
 
 
 def test_live_mode_requires_a_gemini_key(monkeypatch):
-    from kravein import config, voice
+    from kraveil import config, voice
 
     monkeypatch.setattr(config, "gemini_api_key", lambda: "")
     ok, why = voice.live_available()
@@ -183,7 +183,7 @@ def test_live_mode_requires_a_gemini_key(monkeypatch):
 
 
 def test_live_uses_the_original_audio_constants():
-    from kravein import live
+    from kraveil import live
 
     # These must match the Windows build exactly or the stream desyncs.
     assert live.SEND_SAMPLE_RATE == 16000
@@ -193,7 +193,7 @@ def test_live_uses_the_original_audio_constants():
 
 
 def test_tts_voice_matches_the_original():
-    from kravein import config
+    from kraveil import config
 
     # The Windows build used en-US-GuyNeural; keep the assistant sounding same.
     assert config.get("voice.tts_voice") == "en-US-GuyNeural"
@@ -206,7 +206,7 @@ def test_tts_voice_matches_the_original():
 # ---------------------------------------------------------------------------
 
 def _stub_pipelines(monkeypatch, *, live: bool, local: bool):
-    from kravein import voice
+    from kraveil import voice
 
     monkeypatch.setattr(
         voice, "live_available", lambda: (live, "" if live else "no Gemini key"))
@@ -215,7 +215,7 @@ def _stub_pipelines(monkeypatch, *, live: bool, local: bool):
 
 
 def test_resolve_mode_auto_prefers_live_and_falls_back(monkeypatch):
-    from kravein import config, voice
+    from kraveil import config, voice
 
     monkeypatch.setattr(config, "get", lambda key, default=None: "auto")
 
@@ -237,7 +237,7 @@ def test_resolve_mode_refuses_rather_than_switching_pipelines(monkeypatch):
     Quietly starting the metered cloud pipeline because the free one was
     unavailable — or the reverse — is a surprise worth refusing over.
     """
-    from kravein import config, voice
+    from kraveil import config, voice
 
     monkeypatch.setattr(config, "get", lambda key, default=None: "auto")
 
@@ -250,7 +250,7 @@ def test_resolve_mode_refuses_rather_than_switching_pipelines(monkeypatch):
 
 def test_resolve_mode_honours_the_setting_when_nothing_is_requested(monkeypatch):
     """`voice.mode` used to be read by nothing at all."""
-    from kravein import config, voice
+    from kraveil import config, voice
 
     _stub_pipelines(monkeypatch, live=True, local=True)
 
@@ -293,7 +293,7 @@ class _ScriptedRecorder:
 
 def _pcm(level: int, chunks: int):
     """`chunks` chunks of a constant-amplitude square wave."""
-    from kravein.platform import mic
+    from kraveil.platform import mic
 
     frame = int(level).to_bytes(2, "little", signed=True)
     return [frame * mic.CHUNK_FRAMES] * chunks
@@ -308,7 +308,7 @@ def test_a_blip_does_not_end_the_listen(monkeypatch):
     seconds, so voice mode gave up with "heard nothing usable 8 times in a
     row" while the microphone was working perfectly.
     """
-    from kravein.platform import mic
+    from kraveil.platform import mic
 
     loud, quiet = 12000, 5
     script = [
@@ -335,7 +335,7 @@ def test_a_blip_does_not_end_the_listen(monkeypatch):
 
 def test_a_dead_recorder_is_not_reported_as_silence(monkeypatch):
     """EOF on the capture pipe is a failure, not a pause."""
-    from kravein.platform import mic
+    from kraveil.platform import mic
 
     monkeypatch.setattr(
         mic.subprocess, "Popen",
@@ -358,8 +358,8 @@ def test_a_dead_recorder_is_not_reported_as_silence(monkeypatch):
 
 
 def test_self_test_reaches_tts_without_a_microphone(monkeypatch):
-    from kravein import voice
-    from kravein.platform import mic, stt, tts
+    from kraveil import voice
+    from kraveil.platform import mic, stt, tts
 
     spoken = []
     monkeypatch.setattr(mic, "backend_name", lambda: "")
