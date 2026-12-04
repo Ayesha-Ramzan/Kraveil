@@ -105,7 +105,7 @@ export function ModeToggle({
     : live
       ? (LIVE_LABEL[phase] ?? "Live")
       : voiceReady
-        ? "Speak to Kravein"
+        ? "Speak to Kraveil"
         : "Unavailable";
 
   return (

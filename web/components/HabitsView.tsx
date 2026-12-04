@@ -195,7 +195,7 @@ function Banner({
  * The pairing code, drawn from squares the server already encoded.
  *
  * The QR library lives in Python — it is already a dependency there, used by
- * `kravein whatsapp link` for the same job — so the browser gets rows of bits
+ * `kraveil whatsapp link` for the same job — so the browser gets rows of bits
  * and draws rectangles. That also means the raw code never reaches the page in
  * a form anything else would recognise as a credential.
  */
@@ -813,7 +813,7 @@ export function HabitsView({
           <Banner tone="var(--critical)" title="The timer is not running">
             Nothing will remind you. Start it with{" "}
             <code className="font-[family-name:var(--font-mono)]">
-              systemctl --user enable --now kravein-jobs.timer
+              systemctl --user enable --now kraveil-jobs.timer
             </code>
             .
           </Banner>

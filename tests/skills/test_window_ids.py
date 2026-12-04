@@ -12,8 +12,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from kravein import safety  # noqa: E402
-from kravein.platform import desktop  # noqa: E402
+from kraveil import safety  # noqa: E402
+from kraveil.platform import desktop  # noqa: E402
 from conftest import _FakeBackend, _FakeWindow, fake_desktop  # noqa: E402,F401
 
 
@@ -32,7 +32,7 @@ def _with_focus(backend):
 
 
 def test_focus_by_id_hits_exactly_that_window(fake_desktop):
-    from kravein.skills import windows as win
+    from kraveil.skills import windows as win
 
     backend = _with_focus(fake_desktop(_three_foots()))
     out = win.focus_window(id="0xb")
@@ -41,7 +41,7 @@ def test_focus_by_id_hits_exactly_that_window(fake_desktop):
 
 
 def test_focus_without_id_still_refuses_ambiguity(fake_desktop):
-    from kravein.skills import windows as win
+    from kraveil.skills import windows as win
 
     backend = _with_focus(fake_desktop(_three_foots()))
     out = win.focus_window(query="foot")
@@ -50,7 +50,7 @@ def test_focus_without_id_still_refuses_ambiguity(fake_desktop):
 
 
 def test_stale_id_is_refused_never_name_matched(fake_desktop):
-    from kravein.skills import windows as win
+    from kraveil.skills import windows as win
 
     backend = _with_focus(fake_desktop(_three_foots()))
     # query would match; the id must still win and fail.
@@ -60,7 +60,7 @@ def test_stale_id_is_refused_never_name_matched(fake_desktop):
 
 
 def test_close_by_id_closes_exactly_that_window(fake_desktop):
-    from kravein.skills import windows as win
+    from kraveil.skills import windows as win
 
     backend = fake_desktop(_three_foots())
     seen = []
@@ -72,7 +72,7 @@ def test_close_by_id_closes_exactly_that_window(fake_desktop):
 
 
 def test_close_stale_id_refused(fake_desktop):
-    from kravein.skills import windows as win
+    from kraveil.skills import windows as win
 
     backend = fake_desktop(_three_foots())
     with safety.confirmer_scope(lambda *_: True):
@@ -82,7 +82,7 @@ def test_close_stale_id_refused(fake_desktop):
 
 
 def test_close_confirmation_names_the_cwd(fake_desktop, monkeypatch):
-    from kravein.skills import windows as win
+    from kraveil.skills import windows as win
 
     fake_desktop(_three_foots())
     monkeypatch.setattr(win.desktop, "terminal_cwd",
@@ -97,7 +97,7 @@ def test_close_confirmation_names_the_cwd(fake_desktop, monkeypatch):
 
 
 def test_list_windows_json_has_id_and_cwd(fake_desktop, monkeypatch):
-    from kravein.skills import windows as win
+    from kraveil.skills import windows as win
 
     fake_desktop(_FakeBackend([
         desktop.Window(id=i, title="t", app="foot", pid=n, workspace=str(n),

@@ -6,12 +6,12 @@ updated: 2026-11-03
 
 # System-ops harness upgrade (owner-approved 2026-11-03)
 
-Goal: system-ops becomes a Claude-Code-grade system agent. It plans, verifies, can undo, pushes back, and proposes improvements. This is built inside the current Kravein design: `@skill` functions, `safety.enforce()` in skills, profiles in `kravein/agents/`, the proposals queue and the tasks manager. There is no new framework and no second agent stack.
+Goal: system-ops becomes a Claude-Code-grade system agent. It plans, verifies, can undo, pushes back, and proposes improvements. This is built inside the current Kraveil design: `@skill` functions, `safety.enforce()` in skills, profiles in `kraveil/agents/`, the proposals queue and the tasks manager. There is no new framework and no second agent stack.
 
 Sources: three research reports, made 2026-11-03 and summarised here (raw reports lived in a session scratchpad):
 - Claude Code docs;
 - static analysis of the Claude Code 2.1.316 bundle, done with strings and grep because REA could not unpack the Bun ELF;
-- a map of Kravein's system-ops.
+- a map of Kraveil's system-ops.
 
 ## Gaps found
 - There is no todo/plan tool.
@@ -38,7 +38,7 @@ Sources: three research reports, made 2026-11-03 and summarised here (raw report
    - `update_plan` todo tool (code enforces exactly one in_progress), shown in the web task tray.
    - system-ops rounds raised to about 25 under a token budget; running out returns a partial report.
    - Checkpoints before every agent file change, plus `undo_changes` behind a card.
-   - Owner instruction file `~/.config/kravein/KRAVEIN.md`, read-only for the agent.
+   - Owner instruction file `~/.config/kraveil/KRAVEIL.md`, read-only for the agent.
    - A command that times out moves to a background task.
 3. **Companion.**
    - The SKILL.md and base prompt get the care and delivery rules.

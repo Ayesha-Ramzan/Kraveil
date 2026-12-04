@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build && rm -rf ../kravein/web-dist && cp -r out ../kravein/web-dist",
+    "build": "next build && rm -rf ../kraveil/web-dist && cp -r out ../kraveil/web-dist",
     "start": "next start",
     "lint": "eslint",
     "test": "node --test lib/",

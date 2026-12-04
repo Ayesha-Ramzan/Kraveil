@@ -10,9 +10,9 @@ from pathlib import Path
 
 import pytest
 
-from kravein import audit, config, registry
-from kravein.platform import shell as platform_shell
-from kravein.skills import shell as sh
+from kraveil import audit, config, registry
+from kraveil.platform import shell as platform_shell
+from kraveil.skills import shell as sh
 
 
 @pytest.fixture(autouse=True)
@@ -162,7 +162,7 @@ def test_secret_read_is_never_spilled_nor_left_on_disk(env, tmp_path):
     out = run(agent(), f"cat {secret}", _confirm=True)
     assert "output truncated" in out and "full stdout" not in out
     assert outputs(tmp_path) == []
-    assert not list(tmp_path.glob("kravein-secret-*"))
+    assert not list(tmp_path.glob("kraveil-secret-*"))
 
 
 def test_secret_read_cannot_go_to_the_background(env, tmp_path):
@@ -313,7 +313,7 @@ def test_shutdown_kills_every_job():
             break
         time.sleep(0.05)
     assert not alive(pid)
-    assert "Kravein exited" in sh.command_job(jid, _context=ctx)
+    assert "Kraveil exited" in sh.command_job(jid, _context=ctx)
 
 
 def test_lifetime_limit_kills_the_job(monkeypatch):
@@ -400,7 +400,7 @@ def test_slot_limit_holds_under_concurrency(monkeypatch):
 
 
 def test_a_declined_background_card_releases_its_slot(monkeypatch):
-    from kravein.safety import ConfirmationRequired
+    from kraveil.safety import ConfirmationRequired
     def deny(*a, **k):
         raise ConfirmationRequired("no")
     monkeypatch.setattr(sh, "enforce", deny)

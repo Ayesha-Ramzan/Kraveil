@@ -6,8 +6,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from kravein import config, server, webauth
-from kravein.platform import apps as apps_platform
+from kraveil import config, server, webauth
+from kraveil.platform import apps as apps_platform
 
 TOKEN = "test-token-launcher"
 

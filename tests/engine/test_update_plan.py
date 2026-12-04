@@ -11,10 +11,10 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
 
-from kravein import agent as agent_mod  # noqa: E402
-from kravein import config, llm, registry  # noqa: E402
-from kravein.agents import delegate as dg, plan as planmod  # noqa: E402
-from kravein.agents.state import StateTracker  # noqa: E402
+from kraveil import agent as agent_mod  # noqa: E402
+from kraveil import config, llm, registry  # noqa: E402
+from kraveil.agents import delegate as dg, plan as planmod  # noqa: E402
+from kraveil.agents.state import StateTracker  # noqa: E402
 from conftest import _agent_with  # noqa: E402
 from test_delegate import (  # noqa: E402
     _zz_skills, call, orchestrate, say, setting,  # noqa: F401  (fixture is autouse there)

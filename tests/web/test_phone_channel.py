@@ -14,7 +14,7 @@ import time
 
 import pytest
 
-from kravein import phone, webauth
+from kraveil import phone, webauth
 
 TOKEN = "test-token-phone"
 HOST = {"Host": "127.0.0.1:8787"}
@@ -37,7 +37,7 @@ def isolated(tmp_path, monkeypatch):
 def client():
     from fastapi.testclient import TestClient
 
-    from kravein.server import create_app
+    from kraveil.server import create_app
 
     return TestClient(create_app(TOKEN), base_url="http://127.0.0.1:8787")
 
@@ -167,7 +167,7 @@ def test_offer_requires_the_browser_token(client):
 
 def test_pairing_happy_path_stores_only_a_hash(client, isolated):
     offer = _offer(client)
-    assert offer["service"] == "kravein" and offer["port"] == 8787 and offer["v"] == 1
+    assert offer["service"] == "kraveil" and offer["port"] == 8787 and offer["v"] == 1
     got = client.post("/phone/pair", json={"code": offer["code"], "device_name": "Pixel 9"})
     assert got.status_code == 200
     cred = got.json()

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Kravein 3D WebGL Living AI Background</title>
+  <title>Kraveil 3D WebGL Living AI Background</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     html, body { width: 100%; height: 100%; overflow: hidden; background: #04060c; }
@@ -967,7 +967,7 @@
     const dustPoints = new THREE.Points(dustGeo, dustMat);
     orbGroup.add(dustPoints);
 
-    // ——— REACTIVE KRAVEIN STATE CONTROLLER ———
+    // ——— REACTIVE KRAVEIL STATE CONTROLLER ———
     let currentState = "IDLE";
     let targetScale = 1.0;
     let currentScale = 1.0;
@@ -976,10 +976,10 @@
     let currentCameraZ = 5.8;
     let warpSpeed = 0;
 
-    window.setKraveinState = function(state) {
+    window.setKraveilState = function(state) {
       if (!state) return;
       currentState = String(state).toUpperCase();
-      console.log("Kravein 3D StateChanged:", currentState);
+      console.log("Kraveil 3D StateChanged:", currentState);
 
       if (currentState === "LISTENING") {
         targetScale = 1.30;

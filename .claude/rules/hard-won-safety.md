@@ -1,10 +1,10 @@
 ---
 paths:
-  - "kravein/safety.py"
-  - "kravein/registry.py"
-  - "kravein/skills/**"
-  - "kravein/platform/shell.py"
-  - "kravein/jobs.py"
+  - "kraveil/safety.py"
+  - "kraveil/registry.py"
+  - "kraveil/skills/**"
+  - "kraveil/platform/shell.py"
+  - "kraveil/jobs.py"
 ---
 
 # Hard-won knowledge: Safety and confirmations

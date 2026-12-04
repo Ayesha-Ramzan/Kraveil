@@ -11,10 +11,10 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from kravein import audit, config, jobs, llm, registry, safety  # noqa: E402
-from kravein.agents import proposals as pr  # noqa: E402
-from kravein.registry import skill  # noqa: E402
-from kravein.safety import Danger, Verdict  # noqa: E402
+from kraveil import audit, config, jobs, llm, registry, safety  # noqa: E402
+from kraveil.agents import proposals as pr  # noqa: E402
+from kraveil.registry import skill  # noqa: E402
+from kraveil.safety import Danger, Verdict  # noqa: E402
 from conftest import _agent_with as _mk  # noqa: E402
 
 
@@ -46,7 +46,7 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(jobs, "HISTORY", tmp_path / "job-runs.jsonl")
     monkeypatch.setattr(pr, "in_server", False)
     # Nothing here may reach a real server.
-    from kravein import delivery
+    from kraveil import delivery
     monkeypatch.setattr(delivery, "push", lambda *a, **k: False)
     yield
     monkeypatch.setattr(audit, "_fd", None)
@@ -284,7 +284,7 @@ class FakeSession:
 
 
 def test_frames_on_create_and_every_change(monkeypatch):
-    from kravein import events, phone
+    from kraveil import events, phone
 
     told = []
     monkeypatch.setattr(phone, "notify_proposal", lambda p: told.append(p["id"]) or 1)
@@ -305,7 +305,7 @@ def test_frames_on_create_and_every_change(monkeypatch):
 
 
 def test_outside_the_server_the_server_is_asked(monkeypatch):
-    from kravein import delivery
+    from kraveil import delivery
 
     posted = []
     monkeypatch.setattr(delivery, "push", lambda path, payload, **k: posted.append((path, payload)))
@@ -319,7 +319,7 @@ def test_outside_the_server_the_server_is_asked(monkeypatch):
 def web(monkeypatch):
     from fastapi.testclient import TestClient
 
-    from kravein.server import create_app
+    from kraveil.server import create_app
 
     config._settings_cache["agents"]["orchestrator"] = True
     with TestClient(create_app(TOKEN), base_url="http://127.0.0.1:8787") as c:

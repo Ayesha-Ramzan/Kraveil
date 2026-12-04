@@ -14,8 +14,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from kravein import llm, registry, safety  # noqa: E402,F401
-from kravein.safety import Danger  # noqa: E402,F401
+from kraveil import llm, registry, safety  # noqa: E402,F401
+from kraveil.safety import Danger  # noqa: E402,F401
 
 
 # ydotool key codes
@@ -29,7 +29,7 @@ from kravein.safety import Danger  # noqa: E402,F401
 
 
 def test_ydotool_key_codes_are_numeric():
-    from kravein.platform import inputs
+    from kraveil.platform import inputs
 
     for name in ("enter", "return", "ctrl", "a", "f1", "tab", "escape"):
         code = inputs._map_key(name, "ydotool")
@@ -44,13 +44,13 @@ def test_ydotool_key_codes_are_numeric():
     ("f1", "59"), ("f10", "68"), ("f11", "87"), ("f12", "88"),
 ])
 def test_known_key_codes(name, code):
-    from kravein.platform import inputs
+    from kraveil.platform import inputs
 
     assert inputs._map_key(name, "ydotool") == code
 
 
 def test_every_letter_and_digit_maps():
-    from kravein.platform import inputs
+    from kraveil.platform import inputs
 
     for char in "abcdefghijklmnopqrstuvwxyz0123456789":
         assert inputs._map_key(char, "ydotool").isdigit()

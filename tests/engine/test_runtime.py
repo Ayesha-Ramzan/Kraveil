@@ -13,11 +13,11 @@ from pathlib import Path
 
 import pytest
 
-from kravein import audit, jobs, llm, registry, runtime, safety
-from kravein.agents import AgentProfile, proposals
-from kravein.llm import Reply, ToolCall
-from kravein.registry import skill
-from kravein.safety import Danger, Verdict
+from kraveil import audit, jobs, llm, registry, runtime, safety
+from kraveil.agents import AgentProfile, proposals
+from kraveil.llm import Reply, ToolCall
+from kraveil.registry import skill
+from kraveil.safety import Danger, Verdict
 
 RAN: list[tuple[str, dict]] = []
 WORLD: dict = {"files": 3, "blocked": set()}
@@ -182,7 +182,7 @@ def test_runtime_ask_for_a_session_agent(model):
 # -- unattended: the profile, parking, D4 --------------------------------------------------
 
 def test_the_unattended_profile_is_read_mostly():
-    from kravein.agents import load_profile
+    from kraveil.agents import load_profile
 
     tools = registry.resolve_tools(load_profile(runtime.UNATTENDED_PROFILE).tools)
     assert {"schedule_job", "manage_job", "delegate", "write_file", "delete_path"}.isdisjoint(tools)
@@ -363,7 +363,7 @@ def test_only_an_owner_source_decides_and_the_model_cannot_file_an_approval(mode
     with pytest.raises(proposals.NotAllowed):
         proposals.decide(approval_for(turn)["id"], "approve", source="schedule:j1")
     out = proposals.propose("Approve: send", ["x"], kind="approval", _source="web")
-    assert "only by Kravein" in out
+    assert "only by Kraveil" in out
 
 
 def test_resume_needs_a_stored_profile(model):
@@ -403,12 +403,12 @@ def test_resume_never_widens_the_profile(model):
 
 def test_a_job_outcome_is_the_run_status(model, monkeypatch):
     monkeypatch.setattr(runtime, "UNATTENDED_PROFILE", "unatt-test")
-    from kravein.agents import profile as profile_mod
+    from kraveil.agents import profile as profile_mod
 
     real_load = profile_mod.load_profile
     monkeypatch.setattr(profile_mod, "load_profile",
                         lambda name, **kw: PROFILE if name == "unatt-test" else real_load(name, **kw))
-    import kravein.agent as agent_mod
+    import kraveil.agent as agent_mod
     monkeypatch.setattr(agent_mod, "load_profile", profile_mod.load_profile)
     model.append(tool("zz_send", channel="general", text="hi"))
     ok, text, err = jobs.run_job({"id": "j9", "kind": "agent", "prompt": "send it"})
@@ -424,7 +424,7 @@ def test_jobs_no_longer_guess_from_words():
 
 
 def test_the_daemon_parks_unless_the_client_confirms(model, tmp_path, monkeypatch):
-    from kravein import daemon
+    from kraveil import daemon
 
     monkeypatch.setattr(runtime, "unattended_agent",
                         lambda source, **kw: runtime.new_agent(source=source, profile=PROFILE,
@@ -507,7 +507,7 @@ def test_the_replay_keeps_the_runs_taint(model):
     assert turn.status == "waiting_approval"                       # taint suspended the grant
     events = []
     real = audit.record
-    import kravein.audit as audit_mod
+    import kraveil.audit as audit_mod
     audit_mod.record = lambda e, **f: (events.append(e), real(e, **f))
     try:
         approve(turn)
@@ -523,7 +523,7 @@ def test_the_replay_keeps_the_runs_taint(model):
     "cp /tmp/forged.db {db}",
 ])
 def test_shell_writes_to_the_agents_db_are_blocked(command):
-    from kravein import config
+    from kraveil import config
 
     db = Path(config.STATE_DIR) / "agents.db"
     verdict = safety.classify_command(command.format(db=db))

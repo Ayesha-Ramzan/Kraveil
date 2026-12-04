@@ -22,7 +22,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import type { ConfirmView, Decision, SystemSnapshot } from "@/lib/protocol";
-import type { Connection } from "@/lib/useKravein";
+import type { Connection } from "@/lib/useKraveil";
 import {
   MODULES,
   escapeClosesPane,
@@ -126,11 +126,11 @@ export function Hud({
       <button
         type="button"
         onClick={onHome}
-        aria-label="Kravein, back to the conversation"
+        aria-label="Kraveil, back to the conversation"
         className="wordmark -mx-1 shrink-0 rounded-[var(--radius-sm)] px-1 text-[length:var(--text-base)] font-semibold"
         style={{ minWidth: 0 }}
       >
-        KRAVEIN
+        KRAVEIL
       </button>
 
       <span
@@ -163,7 +163,7 @@ export function Hud({
       {model && (
         <span
           className="hidden min-w-0 max-w-[16rem] truncate rounded-[var(--radius-full)] border border-[var(--border-strong)] px-2.5 py-0.5 font-[family-name:var(--font-mono)] text-[length:var(--text-xs)] text-[var(--text-muted)] md:inline"
-          title={`${assistant ?? "Kravein"} on ${hostname ?? "this machine"}: ${model}`}
+          title={`${assistant ?? "Kraveil"} on ${hostname ?? "this machine"}: ${model}`}
         >
           {model}
         </span>

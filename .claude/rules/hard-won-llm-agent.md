@@ -1,10 +1,10 @@
 ---
 paths:
-  - "kravein/agent.py"
-  - "kravein/llm.py"
-  - "kravein/cline.py"
-  - "kravein/toolselect.py"
-  - "kravein/config.py"
+  - "kraveil/agent.py"
+  - "kraveil/llm.py"
+  - "kraveil/cline.py"
+  - "kraveil/toolselect.py"
+  - "kraveil/config.py"
   - "tools/**"
 ---
 

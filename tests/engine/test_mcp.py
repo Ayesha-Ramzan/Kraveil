@@ -14,11 +14,11 @@ from pathlib import Path
 
 import pytest
 
-from kravein import audit, config, registry, safety
-from kravein.mcp import admin, bridge, pins
-from kravein.mcp import config as mcp_config
-from kravein.mcp import manager as mcp_manager
-from kravein.safety import Danger, TurnMemory, confirmer_scope
+from kraveil import audit, config, registry, safety
+from kraveil.mcp import admin, bridge, pins
+from kraveil.mcp import config as mcp_config
+from kraveil.mcp import manager as mcp_manager
+from kraveil.safety import Danger, TurnMemory, confirmer_scope
 
 MOCK = str(Path(__file__).with_name("mcp_mock_server.py"))
 SEND = "mcp__mock__send_message"
@@ -243,8 +243,8 @@ def test_a_grant_allows_sends_and_foreign_taint_suspends_it(mgr, log):
 
 def test_injected_text_cannot_send_without_a_card(mgr, log, monkeypatch):
     from conftest import _agent_with
-    from kravein.agents import AgentProfile
-    from kravein.llm import Reply, ToolCall
+    from kraveil.agents import AgentProfile
+    from kraveil.llm import Reply, ToolCall
 
     ready(mgr, log)
     profile = AgentProfile(name="growthtest", purpose="p", tools=("mcp:mock",))
@@ -300,7 +300,7 @@ def test_header_mismatch_drops_the_connection(mgr):
 # -- environment, subprocesses, owner-only config ------------------------------------------
 
 def test_only_the_named_environment_reaches_the_server(mgr, log, monkeypatch):
-    monkeypatch.setenv("KRAVEIN_GEMINI_API_KEY", "sk-should-not-leak")
+    monkeypatch.setenv("KRAVEIL_GEMINI_API_KEY", "sk-should-not-leak")
     monkeypatch.setattr(config, "api_key", lambda name: "tok-123" if name == "mock_token" else "")
     events = []
     real = audit.record
@@ -309,8 +309,8 @@ def test_only_the_named_environment_reaches_the_server(mgr, log, monkeypatch):
     approve(mgr)
     mgr.ensure_started(wait=30)
     names = set(call("mcp__mock__env_dump").split("\n")[1].split(","))
-    assert names <= {"MOCK_VARIANT", "MOCK_LOG", "MOCK_TOKEN", "HOME", "KRAVEIN_GROUP_TAG", "LC_CTYPE"}
-    assert "KRAVEIN_GEMINI_API_KEY" not in names and "PATH" not in names
+    assert names <= {"MOCK_VARIANT", "MOCK_LOG", "MOCK_TOKEN", "HOME", "KRAVEIL_GROUP_TAG", "LC_CTYPE"}
+    assert "KRAVEIL_GEMINI_API_KEY" not in names and "PATH" not in names
     assert "tok-123" not in json.dumps(events, default=str)
     assert "tok-123" not in json.dumps(mcp_config.load())
 
@@ -382,7 +382,7 @@ def test_render_caps_and_frames():
 
 
 def test_sandboxed_server_when_bwrap_works(mgr, log):
-    from kravein.platform import sandbox
+    from kraveil.platform import sandbox
 
     if not sandbox.status().available:
         pytest.skip("bubblewrap cannot build a sandbox here")
@@ -429,7 +429,7 @@ def test_shell_writes_to_the_mcp_config_are_blocked(command):
 
 
 def test_shutdown_kills_every_server_process(mgr, log):
-    from kravein.platform import shell
+    from kraveil.platform import shell
 
     ready(mgr, log)
     proc = mgr.connection("mock").proc

@@ -1,6 +1,6 @@
 <div align="center">
 
-# Kravein — Linux
+# Kraveil — Linux
 
 **A JARVIS-style system assistant for Linux.**
 Modular skills · real machine control · confirmation before anything destructive
@@ -11,7 +11,7 @@ Modular skills · real machine control · confirmation before anything destructi
 
 ## What this is
 
-The original Kravein was a Windows desktop assistant. This is the Linux
+The original Kraveil was a Windows desktop assistant. This is the Linux
 port: same purpose, rebuilt on native Linux mechanisms, restructured around a
 modular skills system with a safety layer and a full audit trail.
 
@@ -27,9 +27,9 @@ games and the web.
 ## Quick start
 
 ```bash
-git clone <your-fork> Kravein && cd Kravein
+git clone <your-fork> Kraveil && cd Kraveil
 ./install-linux.sh
-.venv/bin/python -m kravein            # interactive assistant
+.venv/bin/python -m kraveil            # interactive assistant
 ```
 
 ### The LLM backend
@@ -63,8 +63,8 @@ To put Gemini back in the chain:
 { "llm": { "provider": "gemini", "provider_order": ["gemini", "cline"] } }
 ```
 
-Keys live in `~/.config/kravein/api_keys.json` (mode 0600), or set
-`KRAVEIN_GEMINI_API_KEY` — the environment wins, so systemd can inject it
+Keys live in `~/.config/kraveil/api_keys.json` (mode 0600), or set
+`KRAVEIL_GEMINI_API_KEY` — the environment wins, so systemd can inject it
 without it landing on disk.
 
 > **Model note.** `gemini-2.5-flash` — the original's model — now returns
@@ -87,7 +87,7 @@ If you do re-enable Gemini as primary, two safeguards apply automatically:
 - **A circuit breaker.** After 2 consecutive failures a provider is skipped
   for 3 minutes. Without it an outage costs the full timeout on *every*
   request; with it, once. State lives in
-  `~/.local/state/kravein/llm-breaker.json`, because each `kravein ask` is
+  `~/.local/state/kraveil/llm-breaker.json`, because each `kraveil ask` is
   a fresh process and would otherwise forget.
 
 Measured during a real Gemini slowdown, with the breaker doing its job:
@@ -101,7 +101,7 @@ Measured during a real Gemini slowdown, with the breaker doing its job:
 A success clears the cooldown immediately. To retry the primary at once:
 
 ```bash
-.venv/bin/python -m kravein run reset_llm_failover
+.venv/bin/python -m kraveil run reset_llm_failover
 ```
 
 **Cline** needs no key of ours — it reuses the CLI's own session:
@@ -110,30 +110,30 @@ A success clears the cooldown immediately. To retry the primary at once:
 cline auth          # once, if you have not already
 ```
 
-**Kravein decides nothing on its own authority**: every action goes through
-Kravein's safety layer and audit trail, whichever backend answers.
+**Kraveil decides nothing on its own authority**: every action goes through
+Kraveil's safety layer and audit trail, whichever backend answers.
 
 Switch backend or model at any time:
 
 ```bash
-.venv/bin/python -m kravein run llm_status
-.venv/bin/python -m kravein run set_llm_model model=z-ai/glm-4.6
-.venv/bin/python -m kravein doctor     # check the whole setup
+.venv/bin/python -m kraveil run llm_status
+.venv/bin/python -m kraveil run set_llm_model model=z-ai/glm-4.6
+.venv/bin/python -m kraveil doctor     # check the whole setup
 ```
 
 ### Commands
 
 | Command | What it does |
 |---|---|
-| `python -m kravein` | Interactive assistant (default) |
-| `python -m kravein ask "..."` | One request, then exit |
-| `python -m kravein run <skill> k=v` | Run one skill directly, no model involved |
-| `python -m kravein skills [category]` | List skills |
-| `python -m kravein env` | Environment and capability report |
-| `python -m kravein doctor` | Diagnose setup problems |
-| `python -m kravein audit -n 50` | Read the audit trail |
-| `python -m kravein daemon` | Run as a background service |
-| `python -m kravein send "..."` | Talk to a running daemon |
+| `python -m kraveil` | Interactive assistant (default) |
+| `python -m kraveil ask "..."` | One request, then exit |
+| `python -m kraveil run <skill> k=v` | Run one skill directly, no model involved |
+| `python -m kraveil skills [category]` | List skills |
+| `python -m kraveil env` | Environment and capability report |
+| `python -m kraveil doctor` | Diagnose setup problems |
+| `python -m kraveil audit -n 50` | Read the audit trail |
+| `python -m kraveil daemon` | Run as a background service |
+| `python -m kraveil send "..."` | Talk to a running daemon |
 
 Inside the REPL: `/voice`, `/say`, `/help`, `/skills`, `/skill <name>`,
 `/run <name> k=v`, `/env`, `/audit`, `/reset`, `/quit`.
@@ -153,9 +153,9 @@ Say **"stop listening"** or press **Ctrl-C** to go back to typing. Text mode is
 untouched — voice is a mode you enter and leave.
 
 ```bash
-.venv/bin/python -m kravein voice           # straight into voice
-.venv/bin/python -m kravein voice status    # check mic, recogniser, speech
-.venv/bin/python -m kravein voice --no-speak  # listen and act, but stay silent
+.venv/bin/python -m kraveil voice           # straight into voice
+.venv/bin/python -m kraveil voice status    # check mic, recogniser, speech
+.venv/bin/python -m kraveil voice --no-speak  # listen and act, but stay silent
 ```
 
 ### The two pipelines
@@ -184,7 +184,7 @@ Text-to-speech is the original's own engine: **edge-tts**, voice
 from `winmm` to `mpv`.
 
 > If you keep `keep-open=yes` in `~/.config/mpv/mpv.conf`, that would normally
-> hang playback forever. Kravein runs mpv with `--no-config`, so your player
+> hang playback forever. Kraveil runs mpv with `--no-config`, so your player
 > settings can't break speech.
 
 ### Confirmation by voice
@@ -199,7 +199,7 @@ killing the compositor, `rm -rf /`) still apply and cannot be talked past.
 
 ### Tuning
 
-In `~/.config/kravein/settings.json`:
+In `~/.config/kraveil/settings.json`:
 
 ```json
 {
@@ -214,7 +214,7 @@ In `~/.config/kravein/settings.json`:
 
 - `stt_model` — `tiny.en` (fastest), `base.en` (default), `small.en` (most accurate)
 - `silence_seconds` — how long a pause ends your sentence
-- `wake_word` — set to e.g. `"kravein"` to require it before acting
+- `wake_word` — set to e.g. `"kraveil"` to require it before acting
 
 Expect roughly **2s** to transcribe, **5s** to think, **2s** to speak.
 
@@ -245,7 +245,7 @@ The confirmation prompt is supplied by the front-end. The terminal provides
 one; **the daemon does not**, so a background request can never approve its
 own destructive action — it must carry `"confirm": true` explicitly.
 
-Configure in `~/.config/kravein/settings.json`:
+Configure in `~/.config/kraveil/settings.json`:
 
 ```json
 {
@@ -263,13 +263,13 @@ Setting `allow_destructive: false` makes destructive skills refuse rather than p
 ## Audit trail
 
 Every skill call, shell command, confirmation decision and LLM turn is written
-to `~/.local/state/kravein/audit.jsonl`, one JSON object per line.
+to `~/.local/state/kraveil/audit.jsonl`, one JSON object per line.
 API keys and anything key-like are redacted before writing.
 
 ```bash
-python -m kravein audit -n 50
-python -m kravein audit -e safety          # just the safety decisions
-python -m kravein audit -e shell | jq .    # just the commands run
+python -m kraveil audit -n 50
+python -m kraveil audit -e safety          # just the safety decisions
+python -m kraveil audit -e shell | jq .    # just the commands run
 ```
 
 ---
@@ -277,7 +277,7 @@ python -m kravein audit -e shell | jq .    # just the commands run
 ## Architecture
 
 ```
-kravein/
+kraveil/
 ├── config.py        XDG paths, settings, credentials
 ├── audit.py         append-only JSONL audit log
 ├── safety.py        risk classification + confirmation broker
@@ -295,7 +295,7 @@ kravein/
 
 ### Adding a skill
 
-Drop a function into any module under `kravein/skills/`. No core file changes:
+Drop a function into any module under `kraveil/skills/`. No core file changes:
 
 ```python
 from ..registry import skill
@@ -356,21 +356,21 @@ Cline is itself a coding agent, so it is reduced to a pure reasoning engine:
 ```
 cline --json --auto-approve false --compaction off \
       -m deepseek/deepseek-v4-flash \
-      -s "<Kravein's system prompt>" \
-      -c ~/.cache/kravein/cline-workspace \
+      -s "<Kraveil's system prompt>" \
+      -c ~/.cache/kraveil/cline-workspace \
       "<conversation + tool catalogue>"
 ```
 
 - **`--auto-approve false`** — Cline may not run any of its own tools.
-- **`-s`** — replaces its coding-agent prompt, so it reasons for Kravein instead.
+- **`-s`** — replaces its coding-agent prompt, so it reasons for Kraveil instead.
 - **`-c`** — an empty scratch directory, so it never reads your repository.
 - Tool calling is structured JSON: Cline returns
-  `{"tool_calls":[…]}` or `{"reply":"…"}`, Kravein parses it and executes.
+  `{"tool_calls":[…]}` or `{"reply":"…"}`, Kraveil parses it and executes.
 
 **The CLI is only the fallback.** `api.cline.bot` exposes an OpenAI-compatible
 `/chat/completions` endpoint that accepts your account's own OAuth token, so
 most models are reached over **one HTTPS request with native tool calling** —
-no CLI, no process boot. Kravein refreshes the token itself using the refresh
+no CLI, no process boot. Kraveil refreshes the token itself using the refresh
 token from Cline's store, and caches the short-lived access token in its own
 state dir; **Cline's config file is only ever read, never written.**
 
@@ -407,7 +407,7 @@ Force the CLI for everything with `{"llm": {"cline_force_cli": true}}`.
 Health check:
 
 ```bash
-.venv/bin/python -m kravein run llm_status
+.venv/bin/python -m kraveil run llm_status
 ```
 
 ---
@@ -422,7 +422,7 @@ $ hyprctl dispatch closewindow address:0x55f2ee251f50
 error: ')' expected near 'address'
 ```
 
-Kravein probes once at startup and speaks whichever dialect your compositor
+Kraveil probes once at startup and speaks whichever dialect your compositor
 understands, so both old and new Hyprland work.
 
 **There is a sharp edge worth knowing about.** In the Lua API,
@@ -434,7 +434,7 @@ looks like it targets one window and actually destroys whatever is focused:
 hl.dispatch(hl.dsp.window.kill("address:0xTARGET"))  -- kills the FOCUSED window
 ```
 
-Kravein therefore focuses the target, confirms the focus landed, and only then
+Kraveil therefore focuses the target, confirms the focus landed, and only then
 acts — and refuses outright if focus fails. `close_app` and `close_window` also
 verify the window actually went away instead of trusting the request, and
 report honestly when an app is showing a save prompt. Pass `force=true` to kill
@@ -463,7 +463,7 @@ systemctl --user enable --now ydotool.service
 
 If it fails on `/dev/uinput`: `sudo usermod -aG input $USER`, then re-login.
 
-`python -m kravein doctor` tells you exactly what is missing and the command to
+`python -m kraveil doctor` tells you exactly what is missing and the command to
 fix it.
 
 ---
@@ -471,58 +471,58 @@ fix it.
 ## Running as a service
 
 ```bash
-systemctl --user enable --now kravein
-journalctl --user -u kravein -f
-python -m kravein send "what is using my disk?"
+systemctl --user enable --now kraveil
+journalctl --user -u kraveil -f
+python -m kraveil send "what is using my disk?"
 ```
 
 It is a **user** service, not a system one — it needs your session bus,
 compositor socket, audio and file permissions. Put credentials in
-`~/.config/kravein/env` so they never enter the unit file or the journal.
+`~/.config/kraveil/env` so they never enter the unit file or the journal.
 
 ---
 
-## Using Kravein on the niri laptop
+## Using Kraveil on the niri laptop
 
 The second machine runs niri with Noctalia. The project lives in
 `/home/kravein/Projects/desktop/kravein`; nothing is installed outside it by
-the checks, and there is **no autostart** — you start and stop Kravein yourself.
+the checks, and there is **no autostart** — you start and stop Kraveil yourself.
 
 **One-time setup** (needs you, once):
 
 ```bash
 cd /home/kravein/Projects/desktop/kravein
 ./install-linux.sh --check            # lists missing native tools, writes nothing
-systemctl --user enable --now ydotool # lets Kravein type and click (no sudo)
-./install-linux.sh                    # adds the `kravein` command + a user unit that is NOT enabled
+systemctl --user enable --now ydotool # lets Kraveil type and click (no sudo)
+./install-linux.sh                    # adds the `kraveil` command + a user unit that is NOT enabled
 ```
 
-Keys go in `~/.config/kravein/api_keys.json`, settings in
-`~/.config/kravein/settings.json`.
+Keys go in `~/.config/kraveil/api_keys.json`, settings in
+`~/.config/kraveil/settings.json`.
 
 **Daily use** (after `./install-linux.sh`):
 
 | Want to | Command |
 |---|---|
-| start the web UI | `kravein start` |
-| open it | `kravein open` (or http://127.0.0.1:8787 — always port 8787, one server only) |
-| stop it | `kravein stop` |
-| is it running? | `kravein status` |
-| logs | `kravein logs` (`-f` to follow) |
-| pair a phone | `kravein pair` — scan the QR in the Kravein app; `kravein phones` lists/removes pairings |
-| what did it do? | `.venv/bin/python -m kravein audit -n 30` |
+| start the web UI | `kraveil start` |
+| open it | `kraveil open` (or http://127.0.0.1:8787 — always port 8787, one server only) |
+| stop it | `kraveil stop` |
+| is it running? | `kraveil status` |
+| logs | `kraveil logs` (`-f` to follow) |
+| pair a phone | `kraveil pair` — scan the QR in the Kraveil app; `kraveil phones` lists/removes pairings |
+| what did it do? | `.venv/bin/python -m kraveil audit -n 30` |
 
 Without the installer, run it by hand from the project directory:
-`.venv/bin/python -m kravein serve` (Ctrl-C stops it).
+`.venv/bin/python -m kraveil serve` (Ctrl-C stops it).
 
 **Voice.** Use the Voice button in the web UI (or the phone app's mic). Speech
-output works (edge-tts, `kravein voice test` reaches it); the laptop currently
+output works (edge-tts, `kraveil voice test` reaches it); the laptop currently
 reports **no microphone input source**, so use the phone's mic or plug in a
-headset mic and re-run `kravein voice test`. Check `kravein voice status`.
+headset mic and re-run `kraveil voice test`. Check `kraveil voice status`.
 
 **If answers stop coming:** the Gemini free tier allows about 15 requests per
 minute, and a delegated task or a Live session uses several; a "429
-RESOURCE_EXHAUSTED" in the chat means wait a minute. `kravein doctor` shows
+RESOURCE_EXHAUSTED" in the chat means wait a minute. `kraveil doctor` shows
 which providers are reachable.
 
 ## Known gaps

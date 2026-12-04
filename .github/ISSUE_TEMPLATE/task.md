@@ -15,7 +15,7 @@ labels: type:task
 - [ ] 
 
 ## Module and owned paths touched
-<!-- e.g. skills — kravein/skills/windows.py, tests/skills/ -->
+<!-- e.g. skills — kraveil/skills/windows.py, tests/skills/ -->
 
 ## Read-only inputs
 <!-- Docs with sections, e.g. CLAUDE.md "Hard-won knowledge" (close_window), AGENT_AUDIT.md A1-3, pending.md -->

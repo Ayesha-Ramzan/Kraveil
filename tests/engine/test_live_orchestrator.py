@@ -13,12 +13,12 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from kravein import agent as agent_mod  # noqa: E402
-from kravein import audit, config, live, llm, registry, safety  # noqa: E402
-from kravein.agents import history, tasks  # noqa: E402
-from kravein.live import LiveSession, NetworkAudio  # noqa: E402
-from kravein.registry import skill  # noqa: E402
-from kravein.safety import Danger, Verdict  # noqa: E402
+from kraveil import agent as agent_mod  # noqa: E402
+from kraveil import audit, config, live, llm, registry, safety  # noqa: E402
+from kraveil.agents import history, tasks  # noqa: E402
+from kraveil.live import LiveSession, NetworkAudio  # noqa: E402
+from kraveil.registry import skill  # noqa: E402
+from kraveil.safety import Danger, Verdict  # noqa: E402
 from conftest import _agent_with  # noqa: E402
 from test_delegate import REPORT_DONE, Router, call, say  # noqa: E402
 from test_live_audio import FakeSession, _resp, _run_in_thread, _wait, backend  # noqa: E402,F401
@@ -62,7 +62,7 @@ def _env(tmp_path, monkeypatch):
     effects["host"] = host
     yield effects
     for th in threading.enumerate():
-        if th.name.startswith("kravein-task-"):
+        if th.name.startswith("kraveil-task-"):
             th.join(5)
     tasks.configure(None)
     tasks.manager.reset()
@@ -453,7 +453,7 @@ def test_reports_still_queued_when_the_session_ends_are_kept_in_the_thread(backe
 
 
 def test_the_server_hands_a_report_to_the_live_voice_session_not_a_text_turn(_env):
-    from kravein import server
+    from kraveil import server
 
     s, agent, _ = _background_voice()
     spoken = []
@@ -488,7 +488,7 @@ def test_effective_model_is_the_first_available_providers_own_model(monkeypatch)
     config._settings_cache["llm"]["provider_order"] = ["gemini", "zen"]
     config._settings_cache["llm"]["cline_model"] = "nvidia/nemotron-x"
     assert c.effective() == ("gemini", c.gemini.model_name())
-    from kravein import server
+    from kraveil import server
 
     hello = server._hello_payload()
     assert hello["provider"] == "gemini" and hello["model"] == c.gemini.model_name()
@@ -513,7 +513,7 @@ def test_announce_refuses_when_the_session_is_gone_so_the_server_keeps_the_repor
 
 
 def test_server_notes_a_claimed_report_when_the_live_session_refuses(_env):
-    from kravein import server
+    from kraveil import server
 
     s, agent, _ = _background_voice()
     refusing = type("L", (), {"accepts_reports": lambda self: True,

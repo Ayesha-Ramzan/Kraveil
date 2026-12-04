@@ -11,11 +11,11 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from kravein import agent as agent_mod  # noqa: E402
-from kravein import audit, config, llm, registry, safety  # noqa: E402
-from kravein.agents import ProfileError, delegate as dg, load_profile  # noqa: E402
-from kravein.registry import skill  # noqa: E402
-from kravein.safety import Danger, Verdict  # noqa: E402
+from kraveil import agent as agent_mod  # noqa: E402
+from kraveil import audit, config, llm, registry, safety  # noqa: E402
+from kraveil.agents import ProfileError, delegate as dg, load_profile  # noqa: E402
+from kraveil.registry import skill  # noqa: E402
+from kraveil.safety import Danger, Verdict  # noqa: E402
 from conftest import _agent_with  # noqa: E402
 
 REPORT_DONE = (
@@ -401,7 +401,7 @@ def test_escalation_can_be_answered_with_text(monkeypatch, _zz_skills):
 
 
 def test_escalation_does_nothing_without_a_subagent(monkeypatch, _zz_skills):
-    import kravein.agents as agents_pkg
+    import kraveil.agents as agents_pkg
 
     setting(monkeypatch, agents__escalate_after_rounds=1)
     monkeypatch.setattr(agents_pkg, "list_profiles", lambda **k: ["orchestrator"])

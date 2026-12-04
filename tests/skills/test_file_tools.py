@@ -7,9 +7,9 @@ import types
 
 import pytest
 
-from kravein import registry, safety
-from kravein.safety import Danger, Verdict
-from kravein.skills import files
+from kraveil import registry, safety
+from kraveil.safety import Danger, Verdict
+from kraveil.skills import files
 
 
 @pytest.fixture
@@ -143,7 +143,7 @@ def test_multi_edit_is_all_or_nothing(tmp_path, enforced):
     assert "edit 2 of 2" in out and "not found" in out and "Nothing changed" in out
     assert f.read_text() == "one\ntwo\n"
     assert not enforced  # refused before any confirmation
-    assert not list(tmp_path.glob(".*kravein-edit"))
+    assert not list(tmp_path.glob(".*kraveil-edit"))
 
 
 def test_edit_result_and_card_contain_capped_diff(tmp_path, enforced):

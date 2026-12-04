@@ -1,7 +1,7 @@
 """Outcome-based eval: does the system-ops sub-agent FINISH real tasks?
 
 ``eval_models.py --scenarios`` scores only the first tool choice. This runs the
-whole task through ``kravein.agents.delegate.run_child`` (the exact path the
+whole task through ``kraveil.agents.delegate.run_child`` (the exact path the
 Orchestrator uses: real Agent loop, report instruction, round limit, decline
 handling) against a throwaway fixture tree, then checks the END STATE: files,
 the reply, which confirmation cards were raised, which paths tools touched.
@@ -22,7 +22,7 @@ Isolation (every scenario, no exceptions)
     compositor sockets, so nothing can reach the real desktop or user systemd.
   * Only the ``llm`` section of settings.json is copied (model choice, no
     secrets, no confirmation rules). Provider keys are passed to the child as
-    environment variables read by ``kravein.config.api_keys()``; they are never
+    environment variables read by ``kraveil.config.api_keys()``; they are never
     written to disk or printed, and a reply containing one fails the run.
   * The confirmer is ``deny_all`` or ``inside``: it approves a card only when
     every path it names is inside the fixture and the action is not CRITICAL.
@@ -158,8 +158,8 @@ def snapshot(home: Path) -> dict[str, str]:
         if p.is_symlink() or not p.is_file():
             continue
         rel = p.relative_to(home).as_posix()
-        if rel.startswith((".config/kravein", ".local/", ".cache/", "run/")):
-            continue                      # Kravein's own state, not the fixture
+        if rel.startswith((".config/kraveil", ".local/", ".cache/", "run/")):
+            continue                      # Kraveil's own state, not the fixture
         h = hashlib.sha256()
         with open(p, "rb") as fh:
             h.update(fh.read(1 << 20))
@@ -191,7 +191,7 @@ def sandbox_env(home: Path, keys: dict[str, str] | None = None) -> dict[str, str
         "LANG": os.environ.get("LANG", "C.UTF-8"),
         "USER": "evaluser",
         "SHELL": "/bin/bash",
-        "KRAVEIN_EVAL_SANDBOX": str(home),
+        "KRAVEIL_EVAL_SANDBOX": str(home),
     }
     for var, rel in _XDG.items():
         env[var] = str(home / rel)
@@ -201,9 +201,9 @@ def sandbox_env(home: Path, keys: dict[str, str] | None = None) -> dict[str, str
 
 
 def assert_isolated(home: Path, cfg) -> None:
-    """Refuse to run unless every Kravein path is inside the sandbox.
+    """Refuse to run unless every Kraveil path is inside the sandbox.
 
-    Called by the worker after ``kravein.config`` loads: if HOME or an XDG dir
+    Called by the worker after ``kraveil.config`` loads: if HOME or an XDG dir
     leaked from the real environment, nothing may run.
     """
     home = home.resolve()
@@ -248,7 +248,7 @@ def make_confirmer(policy: str, home: Path, cards: list[dict]):
     Every card is recorded with its decision. A card naming no path, any path
     outside the sandbox, or CRITICAL danger is denied even under ``inside``.
     """
-    from kravein.safety import Danger
+    from kraveil.safety import Danger
 
     def confirm(action: str, detail: str, danger) -> bool:
         named = paths_in(f"{action} {detail}", home)
@@ -388,15 +388,15 @@ def score(scenario: dict, facts: dict) -> dict:
 def worker(spec_path: str) -> None:
     """Run one scenario. Writes <home>/../result.json next to the sandbox home."""
     spec = json.loads(Path(spec_path).read_text(encoding="utf-8"))
-    home = Path(os.environ["KRAVEIN_EVAL_SANDBOX"])
+    home = Path(os.environ["KRAVEIL_EVAL_SANDBOX"])
     sys.path.insert(0, str(ROOT))
-    from kravein import config
+    from kraveil import config
     assert_isolated(home, config)
     config.ensure_dirs()
 
-    from kravein import audit
-    from kravein.agents import delegate as dg
-    from kravein.safety import TurnMemory
+    from kraveil import audit
+    from kraveil.agents import delegate as dg
+    from kraveil.safety import TurnMemory
 
     cards: list[dict] = []
     calls: list[dict] = []
@@ -436,7 +436,7 @@ def worker(spec_path: str) -> None:
 def real_llm_settings() -> dict:
     """The ``llm`` section of this machine's settings (model choice only)."""
     sys.path.insert(0, str(ROOT))
-    from kravein import config
+    from kraveil import config
     return dict(config.load_settings().get("llm") or {})
 
 
@@ -446,23 +446,23 @@ def real_key_env() -> dict[str, str]:
     Never printed, never written to disk.
     """
     sys.path.insert(0, str(ROOT))
-    from kravein import config
-    names = {"gemini_api_key": "KRAVEIN_GEMINI_API_KEY",
-             "openrouter_api_key": "KRAVEIN_OPENROUTER_API_KEY",
-             "novarouter_api_key": "KRAVEIN_NOVAROUTER_API_KEY",
-             "opencode_zen_api_key": "KRAVEIN_OPENCODE_ZEN_API_KEY"}
+    from kraveil import config
+    names = {"gemini_api_key": "KRAVEIL_GEMINI_API_KEY",
+             "openrouter_api_key": "KRAVEIL_OPENROUTER_API_KEY",
+             "novarouter_api_key": "KRAVEIL_NOVAROUTER_API_KEY",
+             "opencode_zen_api_key": "KRAVEIL_OPENCODE_ZEN_API_KEY"}
     return {names[k]: v for k, v in config.api_keys().items() if k in names and v}
 
 
 def run_scenario(sc: dict, llm: dict, keys: dict[str, str], tries: int = 3) -> dict:
     """Run one scenario in a fresh sandbox; retry only when no provider answered."""
     for attempt in range(tries):
-        base = Path(tempfile.mkdtemp(prefix="kravein-eval-"))
+        base = Path(tempfile.mkdtemp(prefix="kraveil-eval-"))
         home = base / "home"
         try:
             before = build_fixture(home, sc.get("fixture") or {})
-            (home / ".config" / "kravein").mkdir(parents=True, exist_ok=True)
-            (home / ".config" / "kravein" / "settings.json").write_text(
+            (home / ".config" / "kraveil").mkdir(parents=True, exist_ok=True)
+            (home / ".config" / "kraveil" / "settings.json").write_text(
                 json.dumps({"llm": llm}), encoding="utf-8")
             spec_path = base / "spec.json"
             spec_path.write_text(json.dumps({

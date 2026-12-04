@@ -1,8 +1,8 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <style name="Theme.KraveinConnect" parent="Theme.MaterialComponents.DayNight.NoActionBar">
-        <item name="android:statusBarColor">@color/kravein_bg</item>
-        <item name="android:navigationBarColor">@color/kravein_bg</item>
-        <item name="android:windowBackground">@color/kravein_bg</item>
-        <item name="colorPrimary">@color/kravein_accent</item>
+    <style name="Theme.KraveilConnect" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="android:statusBarColor">@color/kraveil_bg</item>
+        <item name="android:navigationBarColor">@color/kraveil_bg</item>
+        <item name="android:windowBackground">@color/kraveil_bg</item>
+        <item name="colorPrimary">@color/kraveil_accent</item>
     </style>
 </resources>

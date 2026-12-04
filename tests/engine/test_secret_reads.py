@@ -1,6 +1,6 @@
 """Tests: secret files are not read into the model's context without a card (#211).
 
-`read_file` had no guard and `cat ~/.config/kravein/api_keys.json` classified
+`read_file` had no guard and `cat ~/.config/kraveil/api_keys.json` classified
 SAFE, so the owner's keys could be sent to a cloud model with no card.
 `check_read` is the one place that answers "is reading this a secret read";
 `classify_command` applies it to every argv token of every program.
@@ -17,8 +17,8 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
 
-from kravein import config, safety  # noqa: E402
-from kravein.safety import Danger, check_read, classify_command  # noqa: E402
+from kraveil import config, safety  # noqa: E402
+from kraveil.safety import Danger, check_read, classify_command  # noqa: E402
 from conftest import _agent_with  # noqa: E402
 
 
@@ -27,10 +27,10 @@ def home(tmp_path, monkeypatch):
     h = tmp_path / "home"
     h.mkdir()
     monkeypatch.setenv("HOME", str(h))
-    monkeypatch.setattr(config, "CONFIG_DIR", h / ".config" / "kravein")
-    monkeypatch.setattr(config, "STATE_DIR", h / ".local" / "state" / "kravein")
-    monkeypatch.setattr(config, "DATA_DIR", h / ".local" / "share" / "kravein")
-    monkeypatch.setattr(config, "WORKSPACE_DIR", h / ".local" / "share" / "kravein" / "workspace")
+    monkeypatch.setattr(config, "CONFIG_DIR", h / ".config" / "kraveil")
+    monkeypatch.setattr(config, "STATE_DIR", h / ".local" / "state" / "kraveil")
+    monkeypatch.setattr(config, "DATA_DIR", h / ".local" / "share" / "kraveil")
+    monkeypatch.setattr(config, "WORKSPACE_DIR", h / ".local" / "share" / "kraveil" / "workspace")
     monkeypatch.setattr(config, "_settings_cache", None)
     monkeypatch.setattr(safety, "RULES_FILENAME", "safety_rules.json")
     return h
@@ -81,8 +81,8 @@ def test_ssh_exceptions_do_not_reach_below_the_ssh_dir_root(home):
 
 
 @pytest.mark.parametrize("rel", [
-    ".config/kravein/api_keys.json", ".config/kravein/settings.json",
-    ".local/state/kravein/pairings.json", ".local/share/kravein/whatsapp/creds.json",
+    ".config/kraveil/api_keys.json", ".config/kraveil/settings.json",
+    ".local/state/kraveil/pairings.json", ".local/share/kraveil/whatsapp/creds.json",
 ])
 def test_krave_private_dirs_are_blocked(home, rel):
     v = check_read(make(home, rel))
@@ -90,7 +90,7 @@ def test_krave_private_dirs_are_blocked(home, rel):
 
 
 def test_the_workspace_is_not_private(home):
-    p = make(home, ".local/share/kravein/workspace/notes.md")
+    p = make(home, ".local/share/kraveil/workspace/notes.md")
     assert check_read(p).danger == Danger.SAFE
 
 
@@ -99,7 +99,7 @@ def test_symlink_to_a_secret_is_judged_by_where_it_leads(home):
     link = home / "innocent.txt"
     link.symlink_to(key)
     assert check_read(link).danger == Danger.DESTRUCTIVE
-    cfg = make(home, ".config/kravein/api_keys.json")
+    cfg = make(home, ".config/kraveil/api_keys.json")
     link2 = home / "keys.txt"
     link2.symlink_to(cfg)
     assert check_read(link2).blocked
@@ -148,14 +148,14 @@ def test_the_card_reason_names_the_secret_read(home):
 
 
 @pytest.mark.parametrize("cmd", [
-    "cat ~/.config/kravein/api_keys.json", "head ~/.config/kravein/settings.json",
-    "grep -r token ~/.config/kravein", "cat < ~/.local/state/kravein/pairings.json",
-    "base64 ~/.local/share/kravein/whatsapp/creds.json",
-    "cp ~/.config/kravein/api_keys.json /tmp/x",
+    "cat ~/.config/kraveil/api_keys.json", "head ~/.config/kraveil/settings.json",
+    "grep -r token ~/.config/kraveil", "cat < ~/.local/state/kraveil/pairings.json",
+    "base64 ~/.local/share/kraveil/whatsapp/creds.json",
+    "cp ~/.config/kraveil/api_keys.json /tmp/x",
 ])
-def test_kravein_private_files_are_refused_not_asked(home, cmd):
-    for rel in (".config/kravein/api_keys.json", ".config/kravein/settings.json",
-                ".local/state/kravein/pairings.json", ".local/share/kravein/whatsapp/creds.json"):
+def test_kraveil_private_files_are_refused_not_asked(home, cmd):
+    for rel in (".config/kraveil/api_keys.json", ".config/kraveil/settings.json",
+                ".local/state/kraveil/pairings.json", ".local/share/kraveil/whatsapp/creds.json"):
         make(home, rel)
     v = classify_command(cmd)
     assert v.blocked and v.danger == Danger.CRITICAL
@@ -163,7 +163,7 @@ def test_kravein_private_files_are_refused_not_asked(home, cmd):
 
 def test_grep_r_over_a_directory_that_contains_secrets_asks(home):
     make(home, ".config/gh/hosts.yml")
-    make(home, ".config/kravein/api_keys.json")
+    make(home, ".config/kraveil/api_keys.json")
     v = classify_command("grep -r token ~/.config")
     assert v.danger >= Danger.DESTRUCTIVE and not v.signature
     assert classify_command("ls -R ~/.config").danger == Danger.SAFE   # names only
@@ -195,13 +195,13 @@ def test_unparseable_commands_with_a_secret_fragment_ask(home):
     "cat ~/notes.txt", "head -n 5 ~/proj/main.py", "grep -r todo ~/proj",
     "cat ~/.ssh/id_ed25519.pub", "cat ~/.ssh/known_hosts", "cat ~/.ssh/config",
     "ls ~/.ssh", "ls -la ~/.ssh/id_ed25519", "stat ~/.ssh/id_ed25519",
-    "find ~/.ssh -name 'id_*'", "du -sh ~/.config/kravein", "echo ~/.netrc",
+    "find ~/.ssh -name 'id_*'", "du -sh ~/.config/kraveil", "echo ~/.netrc",
     "cat ~/.env.example", "ssh-keygen -lf ~/.ssh/id_ed25519.pub",
 ])
 def test_benign_commands_stay_safe(home, cmd):
     for rel in ("notes.txt", "proj/main.py", ".ssh/id_ed25519", ".ssh/id_ed25519.pub",
                 ".ssh/known_hosts", ".ssh/config", ".netrc", ".env.example",
-                ".config/kravein/settings.json"):
+                ".config/kraveil/settings.json"):
         make(home, rel)
     v = classify_command(cmd)
     if cmd.startswith("ssh-keygen"):
@@ -256,7 +256,7 @@ def test_tool_state_is_not_persisted_or_shown_to_the_model(tmp_path, monkeypatch
 
 
 def test_a_delegated_child_gets_its_own_empty_tool_state(monkeypatch):
-    from kravein import agent as agent_mod
+    from kraveil import agent as agent_mod
     from test_delegate import DELEGATE_WIPE, orchestrate, say, call, REPORT_DONE
 
     made = []
@@ -292,9 +292,9 @@ def test_sh_c_xargs_and_curl_at_file_are_caught_without_the_name_pattern(home, c
     assert v.danger >= Danger.DESTRUCTIVE and not v.signature, cmd
 
 
-def test_sh_c_over_kravein_private_files_is_refused(home):
-    make(home, ".config/kravein/api_keys.json")
-    assert classify_command("sh -c 'cat ~/.config/kravein/api_keys.json'", cwd=home).blocked
+def test_sh_c_over_kraveil_private_files_is_refused(home):
+    make(home, ".config/kraveil/api_keys.json")
+    assert classify_command("sh -c 'cat ~/.config/kraveil/api_keys.json'", cwd=home).blocked
 
 
 def test_a_command_string_is_not_mistaken_for_a_file_name(home):

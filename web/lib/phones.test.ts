@@ -5,7 +5,7 @@ import { expiryLabel, formatCountdown, offerPayload, offerState, secondsLeft, sh
 import { qrMatrix } from "./qr.ts";
 
 const offer: PhoneOffer = {
-  v: 1, service: "kravein", host: "192.168.1.20", port: 8787,
+  v: 1, service: "kraveil", host: "192.168.1.20", port: 8787,
   code: "abc_DEF-123", expires_at: 1_000_120,
 };
 

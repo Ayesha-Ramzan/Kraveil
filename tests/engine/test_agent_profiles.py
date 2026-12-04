@@ -9,12 +9,12 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from kravein import audit, config, llm, registry  # noqa: E402
-from kravein.agents import (  # noqa: E402
+from kraveil import audit, config, llm, registry  # noqa: E402
+from kraveil.agents import (  # noqa: E402
     AgentProfile, ProfileError, list_profiles, load_profile, parse_profile,
 )
-from kravein.agents import profile as profile_mod  # noqa: E402
-from kravein.safety import Danger  # noqa: E402
+from kraveil.agents import profile as profile_mod  # noqa: E402
+from kraveil.safety import Danger  # noqa: E402
 from conftest import _agent_with  # noqa: E402
 
 
@@ -194,7 +194,7 @@ def test_model_calling_a_tool_outside_its_profile_gets_nothing(events):
 
 @pytest.fixture
 def preset_skill():
-    from kravein.registry import skill
+    from kraveil.registry import skill
 
     seen: list[dict] = []
 
@@ -254,7 +254,7 @@ def test_tuple_aliases_still_work(preset_skill):
 
 
 def test_preset_of_unknown_parameter_is_rejected_at_decoration():
-    from kravein.registry import skill
+    from kraveil.registry import skill
 
     with pytest.raises(ValueError):
         @skill(name="zz_bad", category="zz_test", aliases={"zz_bad_a": {"nope": 1}})

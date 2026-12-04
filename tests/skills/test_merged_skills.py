@@ -15,9 +15,9 @@ import json
 
 import pytest
 
-from kravein import audit, registry, safety
+from kraveil import audit, registry, safety
 
-S = "kravein.skills."
+S = "kraveil.skills."
 
 # old tool name, params the old caller sent, (module, plain function it must reach),
 # the arguments that function must receive (None = only check it was reached).
@@ -145,7 +145,7 @@ def test_aliases_resolve_but_are_not_in_the_tool_schema():
 
 def test_the_preset_decides_the_action_not_the_caller(monkeypatch):
     # pause_job must never become a cancel because the caller sent action=cancel.
-    from kravein.skills import schedule
+    from kraveil.skills import schedule
     seen = []
     monkeypatch.setattr(schedule, "cancel_job", lambda *a, **k: seen.append("cancel") or "c")
     monkeypatch.setattr(schedule, "pause_job", lambda *a, **k: seen.append("pause") or "p")
@@ -180,7 +180,7 @@ def test_merged_skills_do_not_use_the_unenforced_tripwire_wrongly():
 ])
 def test_power_actions_still_ask_and_do_nothing_when_nobody_can_confirm(
         monkeypatch, old, args, plain):
-    from kravein.platform import power
+    from kraveil.platform import power
     ran = []
     monkeypatch.setattr(power, plain, lambda *a, **k: ran.append(plain) or "DONE")
     records = []
@@ -191,7 +191,7 @@ def test_power_actions_still_ask_and_do_nothing_when_nobody_can_confirm(
 
 
 def test_power_action_runs_when_confirmed(monkeypatch):
-    from kravein.platform import power
+    from kraveil.platform import power
     monkeypatch.setattr(power, "reboot", lambda delay_seconds=0: f"REBOOT {delay_seconds}")
     out = registry.dispatch("reboot_system", {"delay_seconds": 5}, confirm=True)
     assert out == "REBOOT 5"
@@ -199,7 +199,7 @@ def test_power_action_runs_when_confirmed(monkeypatch):
 
 
 def test_cancel_job_and_cancel_reminders_still_reach_enforce(monkeypatch):
-    from kravein.skills import schedule
+    from kraveil.skills import schedule
     calls = []
     monkeypatch.setattr(schedule, "enforce", lambda verdict, desc, **kw: calls.append((desc, kw)))
     monkeypatch.setattr(schedule.jobs, "all_jobs",

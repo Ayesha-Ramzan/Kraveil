@@ -13,8 +13,8 @@ from types import SimpleNamespace
 import pytest
 import requests
 
-from kravein import audit, config, llm, usage
-from kravein import cline as cline_mod
+from kraveil import audit, config, llm, usage
+from kraveil import cline as cline_mod
 from test_model_roles import MSG, Named, facade, settings  # noqa: F401  (fixture)
 
 
@@ -215,7 +215,7 @@ def test_report_and_cli(facade, monkeypatch, capsys):
     assert summary[("utility", "gemini")]["cost"] == pytest.approx(0.004)
     assert summary[("utility", "zen")]["cost"] is None
 
-    from kravein.cli import main
+    from kraveil.cli import main
 
     assert main(["usage", "--days", "1"]) == 0
     out = capsys.readouterr().out

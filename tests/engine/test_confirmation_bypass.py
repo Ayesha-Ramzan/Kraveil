@@ -14,8 +14,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from kravein import llm, registry, safety  # noqa: E402,F401
-from kravein.safety import Danger  # noqa: E402,F401
+from kraveil import llm, registry, safety  # noqa: E402,F401
+from kraveil.safety import Danger  # noqa: E402,F401
 
 
 # Confirmation bypass — found by a live model, not by review

@@ -11,7 +11,7 @@
 import { CLOSE_REPLACED } from "./connection.ts";
 import type { ServerFrame } from "./protocol.ts";
 
-export const SESSION_KEY = "kravein.session";
+export const SESSION_KEY = "kraveil.session";
 export { CLOSE_REPLACED };
 
 /** Minimal Storage so tests do not need a DOM. */
@@ -63,4 +63,4 @@ export function maxTurnSeq(frames: ServerFrame[]): number {
 
 /** The conversation a server drops after it restarts or expires a session. */
 export const SESSION_LOST_NOTE =
-  "This conversation was not found on the server (it expired or the server restarted), so Kravein does not remember what is above.";
+  "This conversation was not found on the server (it expired or the server restarted), so Kraveil does not remember what is above.";

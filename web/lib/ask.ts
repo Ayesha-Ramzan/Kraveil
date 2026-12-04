@@ -1,6 +1,6 @@
 /**
  * `/?ask=<text>` opens the chat with the composer pre-filled, so the Android
- * app can share text or a link into Kravein. The text is only ever placed in
+ * app can share text or a link into Kraveil. The text is only ever placed in
  * the composer (a plain <textarea> value, never rendered as HTML/markdown) and
  * never sent: the owner presses Send. Whatever a link carries is untrusted
  * input, so it is capped and stripped of control characters.

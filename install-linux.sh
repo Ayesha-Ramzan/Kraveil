@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Kravein — Linux installer.
+# Kraveil — Linux installer.
 #
 # Sets up the virtualenv, checks for the native tools the assistant drives,
 # and optionally installs the systemd user service.
@@ -21,7 +21,7 @@ esac
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VENV="$REPO_DIR/.venv"
-CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/kravein"
+CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/kraveil"
 
 bold()  { printf '\033[1m%s\033[0m\n' "$*"; }
 ok()    { printf '  \033[32m✓\033[0m %s\n' "$*"; }
@@ -169,8 +169,8 @@ if [[ ! -f "$CONFIG_DIR/env" ]]; then
   cat > "$CONFIG_DIR/env" <<'ENVFILE'
 # Environment for the systemd user service. Keys set here override
 # api_keys.json and never appear in the unit file or the journal.
-# KRAVEIN_GEMINI_API_KEY=
-# KRAVEIN_OPENROUTER_API_KEY=
+# KRAVEIL_GEMINI_API_KEY=
+# KRAVEIL_OPENROUTER_API_KEY=
 ENVFILE
   chmod 600 "$CONFIG_DIR/env"
 fi
@@ -200,18 +200,18 @@ fi
 # ---------------------------------------------------------------------------
 bold "6. systemd user service (optional)"
 
-UNIT_SRC="$REPO_DIR/systemd/kravein.service"
-UNIT_DST="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/kravein.service"
+UNIT_SRC="$REPO_DIR/systemd/kraveil.service"
+UNIT_DST="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/kraveil.service"
 
 read -r -p "  Install the background service? [y/N] " reply
 if [[ "${reply,,}" == "y" ]]; then
   mkdir -p "$(dirname "$UNIT_DST")"
   # Rewrite the paths so the unit works from wherever the repo actually is.
-  sed "s|%h/code/Kravein|$REPO_DIR|g" "$UNIT_SRC" > "$UNIT_DST"
+  sed "s|%h/code/Kraveil|$REPO_DIR|g" "$UNIT_SRC" > "$UNIT_DST"
   systemctl --user daemon-reload
   ok "installed $UNIT_DST"
-  echo "    Start it with:  systemctl --user enable --now kravein"
-  echo "    Watch logs:     journalctl --user -u kravein -f"
+  echo "    Start it with:  systemctl --user enable --now kraveil"
+  echo "    Watch logs:     journalctl --user -u kraveil -f"
 else
   ok "skipped (run it in a terminal instead)"
 fi
@@ -220,23 +220,23 @@ fi
 bold "6b. scheduled jobs timer"
 
 # This one is not optional in the same way. Reminders and scheduled jobs are
-# only reliable because systemd wakes the tick — there is no always-on Kravein
+# only reliable because systemd wakes the tick — there is no always-on Kraveil
 # process to do it. Without the timer, `schedule_job` and `set_reminder` write
 # a job that nothing ever fires.
 JOBS_UNITS="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 mkdir -p "$JOBS_UNITS"
-for unit in kravein-jobs.service kravein-jobs.timer; do
-  sed "s|%h/code/Kravein|$REPO_DIR|g" "$REPO_DIR/systemd/$unit" > "$JOBS_UNITS/$unit"
+for unit in kraveil-jobs.service kraveil-jobs.timer; do
+  sed "s|%h/code/Kraveil|$REPO_DIR|g" "$REPO_DIR/systemd/$unit" > "$JOBS_UNITS/$unit"
 done
 systemctl --user daemon-reload
 
-if systemctl --user enable --now kravein-jobs.timer >/dev/null 2>&1; then
+if systemctl --user enable --now kraveil-jobs.timer >/dev/null 2>&1; then
   ok "scheduled-jobs timer installed and running (ticks every minute)"
-  echo "    Next tick:  systemctl --user list-timers kravein-jobs.timer"
-  echo "    Run log:    ${XDG_STATE_HOME:-$HOME/.local/state}/kravein/job-runs.jsonl"
+  echo "    Next tick:  systemctl --user list-timers kraveil-jobs.timer"
+  echo "    Run log:    ${XDG_STATE_HOME:-$HOME/.local/state}/kraveil/job-runs.jsonl"
 else
   echo "    Could not enable the timer. Reminders will not fire until you run:"
-  echo "      systemctl --user enable --now kravein-jobs.timer"
+  echo "      systemctl --user enable --now kraveil-jobs.timer"
 fi
 
 # ---------------------------------------------------------------------------
@@ -248,7 +248,7 @@ bold "6c. WhatsApp reminder channel (optional)"
 # with "Unit does not exist" and the whole channel looks broken.
 #
 # Starting it is safe with no phone linked. The service binds its socket and
-# sits in `unlinked` until someone runs `kravein whatsapp link` — it opens no
+# sits in `unlinked` until someone runs `kraveil whatsapp link` — it opens no
 # connection to WhatsApp until there is a session to resume or a pairing to do.
 #
 # Never `sudo systemctl --user`: that runs against root's (absent) session bus
@@ -256,21 +256,21 @@ bold "6c. WhatsApp reminder channel (optional)"
 # manager. Every command here is deliberately unprivileged.
 if "$VENV/bin/python" -c "import neonize" >/dev/null 2>&1; then
   mkdir -p "$JOBS_UNITS"
-  # Copied, not symlinked: the unit is a template carrying %h/code/Kravein,
+  # Copied, not symlinked: the unit is a template carrying %h/code/Kraveil,
   # and the real path is substituted on the way in. A symlink would install the
   # placeholder and the service would fail to start on any other checkout.
-  sed "s|%h/code/Kravein|$REPO_DIR|g" \
-    "$REPO_DIR/systemd/kravein-whatsapp.service" > "$JOBS_UNITS/kravein-whatsapp.service"
+  sed "s|%h/code/Kraveil|$REPO_DIR|g" \
+    "$REPO_DIR/systemd/kraveil-whatsapp.service" > "$JOBS_UNITS/kraveil-whatsapp.service"
   systemctl --user daemon-reload
 
-  if systemctl --user enable --now kravein-whatsapp.service >/dev/null 2>&1; then
+  if systemctl --user enable --now kraveil-whatsapp.service >/dev/null 2>&1; then
     ok "WhatsApp service installed and running"
-    echo "    Pair:    $VENV/bin/python -m kravein whatsapp link"
-    echo "    Status:  systemctl --user status kravein-whatsapp.service"
+    echo "    Pair:    $VENV/bin/python -m kraveil whatsapp link"
+    echo "    Status:  systemctl --user status kraveil-whatsapp.service"
   else
     echo "    Installed the unit but could not start it. Check:"
-    echo "      systemctl --user status kravein-whatsapp.service"
-    echo "      journalctl --user -u kravein-whatsapp.service -n 30"
+    echo "      systemctl --user status kraveil-whatsapp.service"
+    echo "      journalctl --user -u kraveil-whatsapp.service -n 30"
   fi
 else
   echo "    neonize is not installed — the WhatsApp channel is unavailable."
@@ -279,18 +279,18 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-bold "6d. kravein command and web UI unit (installed, never enabled)"
+bold "6d. kraveil command and web UI unit (installed, never enabled)"
 
-# Owner decision 2026-10-24: the web UI does not autostart. `kravein start`
-# / `stop` drive `systemctl --user start|stop kravein-web`, so the server runs
+# Owner decision 2026-10-24: the web UI does not autostart. `kraveil start`
+# / `stop` drive `systemctl --user start|stop kraveil-web`, so the server runs
 # in the background and survives closing the terminal. That needs two things on
 # disk, and both are shipped here rather than described: the command on PATH,
 # and the unit. The unit is deliberately NOT enabled — there is no `enable`
 # anywhere in this step, and an enable left over from an earlier installer
 # (#74) is only reported, never changed.
 BIN_DIR="$HOME/.local/bin"
-WRAPPER="$BIN_DIR/kravein"
-WRAPPER_MARK="# kravein-installer-wrapper"
+WRAPPER="$BIN_DIR/kraveil"
+WRAPPER_MARK="# kraveil-installer-wrapper"
 mkdir -p "$BIN_DIR"
 if [[ -e "$WRAPPER" || -L "$WRAPPER" ]] && ! grep -q "$WRAPPER_MARK" "$WRAPPER" 2>/dev/null; then
   # Never clobber a file we did not write.
@@ -298,7 +298,7 @@ if [[ -e "$WRAPPER" || -L "$WRAPPER" ]] && ! grep -q "$WRAPPER_MARK" "$WRAPPER" 
 else
   # Rewritten on every run so a moved checkout fixes itself (idempotent).
   rm -f "$WRAPPER"
-  printf '#!/usr/bin/env bash\n%s\nexec "%s/bin/python" -m kravein "$@"\n' \
+  printf '#!/usr/bin/env bash\n%s\nexec "%s/bin/python" -m kraveil "$@"\n' \
     "$WRAPPER_MARK" "$VENV" > "$WRAPPER"
   chmod 755 "$WRAPPER"
   ok "installed $WRAPPER"
@@ -309,32 +309,32 @@ case ":$PATH:" in
      echo "    echo 'export PATH=\"\$HOME/.local/bin:\$PATH\"' >> ~/.profile" ;;
 esac
 
-# The server follows the network (KRAVEIN_LAN_HOST=auto): it binds whatever
+# The server follows the network (KRAVEIL_LAN_HOST=auto): it binds whatever
 # private, non-virtual address the laptop has now and re-binds when that
 # changes, so nothing here has to pick one — an address written into web.env
 # went stale on every other Wi-Fi. The list below is only a courtesy check.
 WEB_ENV="$CONFIG_DIR/web.env"
 "$VENV/bin/python" -c \
-  "from kravein import discovery; a = discovery.interface_addresses(); print(*(f'{i} {ip}' for i, ip in a), sep='\n') if a else exit(1)" \
+  "from kraveil import discovery; a = discovery.interface_addresses(); print(*(f'{i} {ip}' for i, ip in a), sep='\n') if a else exit(1)" \
   >/dev/null 2>&1 \
   || warn "no private LAN address right now — the server will wait for a network."
 mkdir -p "$JOBS_UNITS" "$CONFIG_DIR"
 # Owner-only before the content lands, so the file is never world-readable.
-( umask 077; printf 'KRAVEIN_LAN_HOST=auto\n' > "$WEB_ENV" )
+( umask 077; printf 'KRAVEIL_LAN_HOST=auto\n' > "$WEB_ENV" )
 chmod 600 "$WEB_ENV"
 ok "web.env -> auto (follows the network)"
 # Copied with the real repo path substituted, as the other units are.
-sed "s|%h/code/Kravein|$REPO_DIR|g" \
-  "$REPO_DIR/systemd/kravein-web.service" > "$JOBS_UNITS/kravein-web.service"
+sed "s|%h/code/Kraveil|$REPO_DIR|g" \
+  "$REPO_DIR/systemd/kraveil-web.service" > "$JOBS_UNITS/kraveil-web.service"
 systemctl --user daemon-reload
-ok "installed kravein-web.service (not enabled)"
-echo "    Start:    kravein start      (also: stop, status, pair)"
-echo "    Fallback: systemctl --user start|stop kravein-web"
+ok "installed kraveil-web.service (not enabled)"
+echo "    Start:    kraveil start      (also: stop, status, pair)"
+echo "    Fallback: systemctl --user start|stop kraveil-web"
 echo "    If the address changes (new network), edit $WEB_ENV and restart it."
-echo "    Uninstall: rm $WRAPPER $JOBS_UNITS/kravein-web.service $WEB_ENV"
-if systemctl --user is-enabled kravein-web.service >/dev/null 2>&1; then
-  warn "kravein-web is still enabled from an earlier install (autostarts at login)."
-  echo "    Turn that off:  systemctl --user disable kravein-web.service"
+echo "    Uninstall: rm $WRAPPER $JOBS_UNITS/kraveil-web.service $WEB_ENV"
+if systemctl --user is-enabled kraveil-web.service >/dev/null 2>&1; then
+  warn "kraveil-web is still enabled from an earlier install (autostarts at login)."
+  echo "    Turn that off:  systemctl --user disable kraveil-web.service"
 fi
 
 # ---------------------------------------------------------------------------
@@ -347,8 +347,8 @@ if command -v npm >/dev/null 2>&1; then
   read -r -p "  Build the web UI? (needs npm, takes a few minutes) [y/N] " reply
   if [[ "${reply,,}" == "y" ]]; then
     (cd "$REPO_DIR/web" && npm install --no-fund --no-audit && npm run build) \
-      && ok "built $REPO_DIR/kravein/web-dist" \
-      || echo "    Build failed — 'kravein serve' will still serve the API."
+      && ok "built $REPO_DIR/kraveil/web-dist" \
+      || echo "    Build failed — 'kraveil serve' will still serve the API."
   else
     ok "skipped (build later with: cd web && npm install && npm run build)"
   fi
@@ -360,9 +360,9 @@ fi
 echo
 bold "Done."
 echo
-echo "  Interactive:  $VENV/bin/python -m kravein"
-echo "  One-shot:     $VENV/bin/python -m kravein ask 'what is using my disk?'"
-echo "  Web UI:       $VENV/bin/python -m kravein serve"
-echo "  Check setup:  $VENV/bin/python -m kravein doctor"
-echo "  Skills:       $VENV/bin/python -m kravein skills"
+echo "  Interactive:  $VENV/bin/python -m kraveil"
+echo "  One-shot:     $VENV/bin/python -m kraveil ask 'what is using my disk?'"
+echo "  Web UI:       $VENV/bin/python -m kraveil serve"
+echo "  Check setup:  $VENV/bin/python -m kraveil doctor"
+echo "  Skills:       $VENV/bin/python -m kraveil skills"
 echo

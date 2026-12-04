@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from kravein import cli, server, service, webauth
+from kraveil import cli, server, service, webauth
 
 DOCKER, WIFI = "172.17.0.1", "192.168.1.20"
 

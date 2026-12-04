@@ -13,8 +13,8 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
 
-from kravein import config, registry, safety  # noqa: E402
-from kravein.agents import checkpoints as ck  # noqa: E402
+from kraveil import config, registry, safety  # noqa: E402
+from kraveil.agents import checkpoints as ck  # noqa: E402
 from test_checkpoints import Cards, agent, env, read, text, use  # noqa: E402,F401  (env is autouse)
 
 
@@ -53,7 +53,7 @@ def test_a_failed_restore_leaves_the_file_alone_and_a_retry_works(env, monkeypat
     out = use(ag, cards, "undo_changes")
     assert "could not be restored" in out and "disk full" in out
     assert text(f) == "changed"                                   # not a half-copied file
-    assert not [p for p in env.iterdir() if "kravein-undo" in p.name]   # no temp litter
+    assert not [p for p in env.iterdir() if "kraveil-undo" in p.name]   # no temp litter
     monkeypatch.setattr(shutil, "copyfileobj", real)
     out = use(ag, cards, "undo_changes")                          # a second undo recovers, no force
     assert text(f) == "ORIGINAL CONTENT" and "restored 1 file(s)" in out
@@ -97,7 +97,7 @@ def test_a_folder_that_became_a_link_elsewhere_is_never_written_through(env):
 
 
 def test_an_unchanged_oversized_file_is_not_listed_as_unrestorable(env, monkeypatch):
-    from kravein.agents import checkpoints
+    from kraveil.agents import checkpoints
     ag, cards = agent(), Cards()
     big = env / "big.txt"
     big.write_text("x" * 5000)
@@ -118,22 +118,22 @@ def private_file(name="api_keys.json"):
     return p
 
 
-def test_copy_path_cannot_carry_kravein_private_files_into_the_workspace(env):
+def test_copy_path_cannot_carry_kraveil_private_files_into_the_workspace(env):
     ag, cards = agent(), Cards()
-    for name in ("api_keys.json", "KRAVEIN.md"):
+    for name in ("api_keys.json", "KRAVEIL.md"):
         src = private_file(name)
         dst = env / f"copy-{name}"
         out = use(ag, cards, "copy_path", source=str(src), destination=str(dst))
         assert not dst.exists() and "may not read" in out, out
 
 
-def test_move_path_cannot_move_kravein_private_files_out(env):
+def test_move_path_cannot_move_kraveil_private_files_out(env):
     ag, cards = agent(), Cards()
-    src = private_file("KRAVEIN.md")
+    src = private_file("KRAVEIL.md")
     dst = env / "out.md"
     out = use(ag, cards, "move_path", source=str(src), destination=str(dst))
     assert src.exists() and not dst.exists() and out
-    assert "Kravein's own config" in out
+    assert "Kraveil's own config" in out
 
 
 def test_copying_or_moving_a_secret_asks_on_a_card_that_auto_never_answers(env, monkeypatch):

@@ -8,7 +8,7 @@ if str(ROOT_DIR) not in sys.path:
 
 import pytest  # noqa: E402
 
-from kravein import llm  # noqa: E402,F401
+from kraveil import llm  # noqa: E402,F401
 
 
 # Helpers and fixtures shared by more than one tests/<module>/ file.
@@ -36,7 +36,7 @@ class _StubProvider:
 
 
 def _agent_with(script, **kwargs):
-    from kravein.agent import Agent
+    from kraveil.agent import Agent
 
     stub = _StubProvider(script)
     agent = Agent(source="test", **kwargs)
@@ -55,30 +55,30 @@ def _no_real_zen_key(monkeypatch):
     prompts to the live API. A blank key keeps Zen unavailable; tests that need
     it set their own.
     """
-    from kravein import config
+    from kraveil import config
 
     monkeypatch.setattr(config, "zen_api_key", lambda: "")
 
 
 @pytest.fixture(autouse=True)
 def _isolated_state_dir(tmp_path, monkeypatch):
-    """No test may write the owner's real ~/.local/state/kravein.
+    """No test may write the owner's real ~/.local/state/kraveil.
 
     Web sessions persist their history (agents.db) under ``config.STATE_DIR``,
     so a transport test that asks a question would otherwise write, and later
     read back, the owner's real conversation. Tests that need their own state
     dir still monkeypatch it afterwards.
     """
-    from kravein import config
+    from kraveil import config
 
-    state = tmp_path / config.APP_NAME  # keeps the "…/kravein" shape tests assert
+    state = tmp_path / config.APP_NAME  # keeps the "…/kraveil" shape tests assert
     state.mkdir()
     monkeypatch.setattr(config, "STATE_DIR", state)
 
 
 @pytest.fixture(autouse=True)
 def _isolated_config_dir(tmp_path, monkeypatch):
-    """No test may read the owner's real ~/.config/kravein (settings, api keys).
+    """No test may read the owner's real ~/.config/kraveil (settings, api keys).
 
     The owner's settings.json leaked into the suite three times: with
     ``agents.orchestrator`` on, web-transport tests built an Orchestrator and
@@ -88,7 +88,7 @@ def _isolated_config_dir(tmp_path, monkeypatch):
     cached) afterwards. Tests that need their own settings still write into
     ``config.CONFIG_DIR`` or monkeypatch ``load_settings``.
     """
-    from kravein import config
+    from kraveil import config
 
     cfg = tmp_path / "_xdg_config" / config.APP_NAME
     cfg.mkdir(parents=True)
@@ -99,7 +99,7 @@ def _isolated_config_dir(tmp_path, monkeypatch):
 @pytest.fixture
 def habits(tmp_path, monkeypatch):
     """Point the routine store at a temp dir, and never deliver for real."""
-    from kravein import delivery, routines as routines_mod
+    from kraveil import delivery, routines as routines_mod
 
     monkeypatch.setattr(routines_mod, "STORE", tmp_path / "routines.json")
     monkeypatch.setattr(routines_mod, "LOCK", tmp_path / "routines.lock")
@@ -174,7 +174,7 @@ class _FakeBackend:
 
 @pytest.fixture
 def fake_desktop(monkeypatch):
-    from kravein.skills import windows as win
+    from kraveil.skills import windows as win
 
     def install(backend):
         monkeypatch.setattr(win.desktop, "backend", lambda: backend)

@@ -14,8 +14,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from kravein import llm, safety  # noqa: E402
-from kravein.safety import Danger  # noqa: E402
+from kraveil import llm, safety  # noqa: E402
+from kraveil.safety import Danger  # noqa: E402
 from conftest import _agent_with  # noqa: E402
 
 DESTRUCTIVE = safety.Verdict(danger=Danger.DESTRUCTIVE, reasons=["x"])
@@ -117,7 +117,7 @@ def test_safety_flags_a_retried_declined_target_only():
 
 
 def test_live_decline_carries_across_tool_calls_of_one_turn(tmp_path):
-    from kravein import live
+    from kraveil import live
 
     a, b = tmp_path / "a", tmp_path / "b"
     a.write_text("x")

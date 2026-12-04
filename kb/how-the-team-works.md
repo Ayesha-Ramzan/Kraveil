@@ -7,7 +7,7 @@ updated: 2026-10-22
 # How the Team Works
 
 ```text
-   your terminal                          tmux session "kravein-team"
+   your terminal                          tmux session "kraveil-team"
  ┌────────────────┐   SendMessage   ┌──────────┬──────────┬──────────┬──────────┐
  │  orchestrator  │ ◀─────────────▶ │ engine   │ skills   │   web    │   qa     │
  │  (main, lead)  │   issues / PRs  │agent/... │agent/... │agent/... │agent/... │

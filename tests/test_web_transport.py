@@ -20,8 +20,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from kravein import events, webauth  # noqa: E402
-from kravein.safety import Danger  # noqa: E402
+from kraveil import events, webauth  # noqa: E402
+from kraveil.safety import Danger  # noqa: E402
 
 
 @pytest.fixture
@@ -83,7 +83,7 @@ def test_loopback_hosts_allowed(host):
 
 @pytest.mark.parametrize("host", [
     "evil.example.com:8787",     # a rebound name still carries its own Host
-    "kravein.attacker.test",
+    "kraveil.attacker.test",
     "192.168.1.10:8787",
 ])
 def test_non_loopback_hosts_rejected(host):
@@ -260,7 +260,7 @@ async def test_observer_emits_structured_tool_frames():
 
 def test_two_argument_observers_still_work():
     """The REPL and voice session pass a 2-arg callback; it must not break."""
-    from kravein.agent import _normalize_observer
+    from kraveil.agent import _normalize_observer
 
     seen = []
     normalized = _normalize_observer(lambda kind, text: seen.append((kind, text)))
@@ -269,7 +269,7 @@ def test_two_argument_observers_still_work():
 
 
 def test_three_argument_observers_receive_data():
-    from kravein.agent import _normalize_observer
+    from kraveil.agent import _normalize_observer
 
     seen = []
     normalized = _normalize_observer(
@@ -281,7 +281,7 @@ def test_three_argument_observers_receive_data():
 
 def test_bound_method_observer_arity_is_detected():
     """`self` must not be counted — that's how a 2-arg method gets misread."""
-    from kravein.agent import _normalize_observer
+    from kraveil.agent import _normalize_observer
 
     class Repl:
         def __init__(self):
@@ -300,7 +300,7 @@ def test_bound_method_observer_arity_is_detected():
 # ---------------------------------------------------------------------------
 
 def test_settings_redaction_hides_key_material():
-    from kravein.server import _redact
+    from kraveil.server import _redact
 
     out = _redact({
         "llm": {"provider": "cline", "api_key": "sk-secret", "model": "x"},
@@ -317,7 +317,7 @@ def test_settings_redaction_hides_key_material():
 
 def test_patching_settings_ignores_redaction_placeholders():
     """A client that GETs then POSTs settings must not overwrite a real key."""
-    from kravein.server import _deep_merge
+    from kraveil.server import _deep_merge
 
     base = {"llm": {"api_key": "real-key", "model": "old"}}
     merged = _deep_merge(base, {"llm": {"api_key": "***", "model": "new"}})
@@ -341,7 +341,7 @@ WS_HEADERS = {"Host": "127.0.0.1:8787"}
 def client():
     from fastapi.testclient import TestClient
 
-    from kravein.server import create_app
+    from kraveil.server import create_app
 
     return TestClient(create_app(TOKEN), base_url="http://127.0.0.1:8787")
 
@@ -441,7 +441,7 @@ def test_stale_confirm_reply_is_reported(client):
 
 def _stub_llm(monkeypatch, script):
     """Drive the agent with a fixed sequence of replies instead of a model."""
-    from kravein import llm as _llm
+    from kraveil import llm as _llm
 
     calls = {"n": 0}
 
@@ -471,7 +471,7 @@ def test_destructive_skill_asks_the_browser_and_honours_a_denial(
     monkeypatch, tmp_path, client
 ):
     """The whole bridge: model -> skill -> enforce() -> browser -> back."""
-    from kravein.llm import Reply, ToolCall
+    from kraveil.llm import Reply, ToolCall
 
     victim = tmp_path / "victim.txt"
     victim.write_text("do not delete me")
@@ -517,7 +517,7 @@ def test_destructive_skill_asks_the_browser_and_honours_a_denial(
 
 def test_second_ask_while_busy_is_rejected_not_queued(monkeypatch, client):
     """Queuing would stack requests behind an unanswered confirmation."""
-    from kravein.llm import Reply
+    from kraveil.llm import Reply
 
     slow = Reply(provider="cline", model="stub")
     slow.text = "done"
@@ -554,7 +554,7 @@ def test_approved_confirmation_actually_runs_the_skill(
     Without this, a bridge that denied *everything* would still pass the
     denial test and look correct.
     """
-    from kravein.llm import Reply, ToolCall
+    from kraveil.llm import Reply, ToolCall
 
     doomed = tmp_path / "doomed.txt"
     doomed.write_text("delete me")
@@ -738,7 +738,7 @@ def test_processes_snapshot_reports_real_cpu_on_first_call():
     """
     import time
 
-    from kravein import server
+    from kraveil import server
 
     server._PROC_CACHE.clear()
     server.prime_cpu_counters()
@@ -754,7 +754,7 @@ def test_processes_snapshot_reports_real_cpu_on_first_call():
 
 def test_processes_snapshot_prunes_dead_entries():
     """The cache must not grow without bound on a long-running server."""
-    from kravein import server
+    from kraveil import server
 
     server._PROC_CACHE.clear()
     server._PROC_CACHE[-1] = object()      # a pid that cannot exist
@@ -764,7 +764,7 @@ def test_processes_snapshot_prunes_dead_entries():
 
 def test_state_snapshot_carries_a_hostname():
     """The top bar names the machine being controlled."""
-    from kravein import server
+    from kraveil import server
 
     assert isinstance(server._state_snapshot()["hostname"], str)
 
@@ -780,7 +780,7 @@ def test_state_snapshot_carries_a_hostname():
 
 
 def test_voice_start_reports_readiness_problems_instead_of_starting(client, monkeypatch):
-    from kravein import voice
+    from kraveil import voice
 
     monkeypatch.setattr(
         voice, "readiness", lambda: (False, ["No microphone", "No speech recognition"])
@@ -819,8 +819,8 @@ def test_voice_session_uses_an_injected_confirmer_rather_than_asking_aloud():
     exact path or pid being acted on. This asserts the injection is honoured
     and that nothing is spoken to reach that decision.
     """
-    from kravein import voice
-    from kravein.safety import Danger
+    from kraveil import voice
+    from kraveil.safety import Danger
 
     seen: list[tuple[str, str]] = []
 
@@ -842,7 +842,7 @@ def test_voice_agent_is_separate_from_the_text_conversation():
     its own. If that ever changed to share the web agent, the two transcripts
     would interleave and each would misrepresent what the model actually saw.
     """
-    from kravein import voice
+    from kraveil import voice
 
     convo = voice.VoiceSession()
     assert convo.agent is not None
@@ -904,7 +904,7 @@ def _drive(session, responses):
 
 def test_live_transcription_deltas_become_one_line():
     """Gemini streams a syllable at a time; the UI must see a sentence."""
-    from kravein.live import LiveSession
+    from kraveil.live import LiveSession
 
     seen: list[tuple[str, str]] = []
     live = LiveSession(observer=lambda k, t: seen.append((k, t)))
@@ -924,7 +924,7 @@ def test_live_transcription_deltas_become_one_line():
 
 def test_live_emits_the_assistants_reply():
     """Replies used to be dropped: only `speaking` was sent, carrying phase."""
-    from kravein.live import LiveSession
+    from kraveil.live import LiveSession
 
     seen: list[tuple[str, str]] = []
     live = LiveSession(observer=lambda k, t: seen.append((k, t)))
@@ -941,7 +941,7 @@ def test_live_emits_the_assistants_reply():
 
 
 def test_live_partials_are_emitted_for_live_feedback():
-    from kravein.live import LiveSession
+    from kraveil.live import LiveSession
 
     seen: list[tuple[str, str]] = []
     live = LiveSession(observer=lambda k, t: seen.append((k, t)))
@@ -952,7 +952,7 @@ def test_live_partials_are_emitted_for_live_feedback():
 
 
 def test_live_barge_in_keeps_what_was_already_said():
-    from kravein.live import LiveSession
+    from kraveil.live import LiveSession
 
     seen: list[tuple[str, str]] = []
     live = LiveSession(observer=lambda k, t: seen.append((k, t)))
@@ -972,7 +972,7 @@ def test_live_stop_is_seen_by_a_coroutine_parked_on_the_event():
     import asyncio
     import threading
 
-    from kravein.live import LiveSession
+    from kraveil.live import LiveSession
 
     live = LiveSession()
     woke = threading.Event()
@@ -1002,7 +1002,7 @@ def test_live_audio_playback_does_not_block_the_event_loop():
     import time
     import types as _types
 
-    from kravein.live import LiveSession
+    from kraveil.live import LiveSession
 
     class _Stream:
         def start(self): pass
@@ -1057,7 +1057,7 @@ def test_local_voice_emits_answer_before_the_shortened_spoken_form():
     """
     import inspect
 
-    from kravein import voice
+    from kraveil import voice
 
     source = inspect.getsource(voice.VoiceSession.run)
     answer_at = source.find('_emit("answer"')
@@ -1080,7 +1080,7 @@ def test_voice_stop_is_answered_even_when_nothing_is_running():
     """
     from fastapi.testclient import TestClient
 
-    from kravein.server import create_app
+    from kraveil.server import create_app
 
     client = TestClient(create_app(TOKEN), base_url="http://127.0.0.1:8787")
     with client.websocket_connect(f"/ws?token={TOKEN}", headers=WS_HEADERS) as ws:
@@ -1096,7 +1096,7 @@ def test_voice_stop_is_idempotent():
     """Clicking Text repeatedly must not need a session to exist."""
     from fastapi.testclient import TestClient
 
-    from kravein.server import create_app
+    from kraveil.server import create_app
 
     client = TestClient(create_app(TOKEN), base_url="http://127.0.0.1:8787")
     with client.websocket_connect(f"/ws?token={TOKEN}", headers=WS_HEADERS) as ws:
@@ -1115,7 +1115,7 @@ def test_live_does_not_truncate_speech_when_the_model_starts_replying():
     audio itself reached the model intact, so the reply was correct and only
     the transcript was wrong.
     """
-    from kravein.live import LiveSession
+    from kraveil.live import LiveSession
 
     seen: list[tuple[str, str]] = []
     live = LiveSession(observer=lambda k, t: seen.append((k, t)))
@@ -1136,7 +1136,7 @@ def test_live_does_not_truncate_speech_when_the_model_starts_replying():
 
 def test_live_pins_the_transcription_language(monkeypatch):
     """Auto-detect rendered English speech in Malayalam and Hindi script."""
-    from kravein import live as live_mod
+    from kraveil import live as live_mod
 
     session = live_mod.LiveSession()
     cfg = session._config()
@@ -1152,8 +1152,8 @@ def test_live_pins_the_transcription_language(monkeypatch):
     ("", "en-US"),
 ])
 def test_voice_language_setting_is_honoured(monkeypatch, configured, expected):
-    from kravein import config as cfg_mod
-    from kravein import live as live_mod
+    from kraveil import config as cfg_mod
+    from kraveil import live as live_mod
 
     real = cfg_mod.get
     monkeypatch.setattr(
@@ -1210,7 +1210,7 @@ def test_voice_confirmation_is_announced_in_the_transcript(monkeypatch):
     """The panel showed the tool call and then nothing at all."""
     import inspect
 
-    from kravein import server
+    from kraveil import server
 
     source = inspect.getsource(server.create_app)
     assert "Waiting for your confirmation" in source, (
@@ -1236,7 +1236,7 @@ def test_live_tool_timeout_returns_a_result_to_the_model():
     """
     import asyncio
 
-    from kravein import live as live_mod
+    from kraveil import live as live_mod
 
     session = live_mod.LiveSession()
     monkey = live_mod.TOOL_TIMEOUT
@@ -1260,7 +1260,7 @@ def test_live_tool_timeout_returns_a_result_to_the_model():
 def test_live_tool_failure_returns_a_result_rather_than_raising():
     import asyncio
 
-    from kravein import live as live_mod
+    from kraveil import live as live_mod
 
     session = live_mod.LiveSession()
 
@@ -1275,7 +1275,7 @@ def test_live_tool_failure_returns_a_result_rather_than_raising():
 def test_live_tool_success_is_passed_through():
     import asyncio
 
-    from kravein import live as live_mod
+    from kraveil import live as live_mod
 
     session = live_mod.LiveSession()
     session._run_tool = lambda name, args: "Battery is 99%."
@@ -1289,7 +1289,7 @@ def test_voice_start_resolves_the_pipeline_server_side(client, monkeypatch):
     disabled voice entirely on a machine with a Gemini key but no local speech
     model — the server would have started Live quite happily.
     """
-    from kravein import voice
+    from kraveil import voice
 
     monkeypatch.setattr(voice, "readiness", lambda: (False, ["No speech recognition"]))
     monkeypatch.setattr(voice, "live_available", lambda: (False, "No Gemini key"))
@@ -1315,7 +1315,7 @@ def test_cancel_stops_the_agent_loop_between_tool_rounds():
     """
     import threading
 
-    from kravein import agent as agent_mod
+    from kraveil import agent as agent_mod
 
     calls: list[str] = []
 
@@ -1373,7 +1373,7 @@ def test_cancel_releases_a_blocked_confirmation():
     import asyncio
     import threading
 
-    from kravein import events
+    from kraveil import events
 
     async def scenario():
         session = events.Session(asyncio.get_running_loop())
@@ -1402,7 +1402,7 @@ def test_cancel_releases_a_blocked_confirmation():
 
 def test_only_private_addresses_may_be_bound():
     """A public bind would put a shell and 144 skills on the open internet."""
-    from kravein import webauth
+    from kraveil import webauth
 
     assert webauth.is_private_address("192.168.1.10")
     assert webauth.is_private_address("10.0.0.4")
@@ -1424,7 +1424,7 @@ def test_lan_allowlist_takes_ip_literals_only(monkeypatch):
     address still arrives carrying *their* hostname in Host, and that is what
     gets rejected.
     """
-    from kravein import webauth
+    from kraveil import webauth
 
     monkeypatch.setattr(webauth, "_lan_hostnames", set())
 
@@ -1434,7 +1434,7 @@ def test_lan_allowlist_takes_ip_literals_only(monkeypatch):
 
     # Everything else still refused, including a name that resolves here.
     assert not webauth.host_allowed("evil.example.com")
-    assert not webauth.host_allowed("kravein.local")
+    assert not webauth.host_allowed("kraveil.local")
     # And another private address this machine may hold but is not serving.
     assert not webauth.host_allowed("10.1.2.3:8787")
 
@@ -1447,7 +1447,7 @@ def test_lan_allowlist_takes_ip_literals_only(monkeypatch):
 
 def test_lan_exposure_does_not_widen_by_accident(monkeypatch):
     """Allowing one address must not allow the whole subnet."""
-    from kravein import webauth
+    from kraveil import webauth
 
     monkeypatch.setattr(webauth, "_lan_hostnames", set())
     webauth.allow_lan_host("192.168.1.10")

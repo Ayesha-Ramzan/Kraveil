@@ -1,6 +1,6 @@
 """Engine-suite fixtures.
 
-The owner's real ``~/.config/kravein/settings.json`` must never decide a test's
+The owner's real ``~/.config/kraveil/settings.json`` must never decide a test's
 outcome (same principle as #88, which isolated tests from a live server). The
 file leads with whatever provider/model the owner chose that week, and tests
 that assert defaults (``test_gemini_uses_exactly_one_model``, the Zen breaker
@@ -35,6 +35,6 @@ def _defaults_not_owner_settings(monkeypatch):
     ``_settings_cache = None`` and point at their own, and path-protection
     tests still see the real ``settings_path()`` location.
     """
-    from kravein import config
+    from kraveil import config
 
     monkeypatch.setattr(config, "_settings_cache", copy.deepcopy(config.DEFAULT_SETTINGS))

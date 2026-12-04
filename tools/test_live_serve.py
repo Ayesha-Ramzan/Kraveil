@@ -41,7 +41,7 @@ def test_stop_never_touches_unrelated_pid(tmp_path):
         (box / ".qa-state" / "live_serve.pid").write_text(str(other.pid))
         r = _run(box, 1, "stop")
         assert r.returncode == 0
-        assert other.poll() is None, "stopped a process that is not a kravein server"
+        assert other.poll() is None, "stopped a process that is not a kraveil server"
         assert not (box / ".qa-state" / "live_serve.pid").exists()
     finally:
         other.kill()

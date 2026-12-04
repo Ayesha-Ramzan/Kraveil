@@ -14,8 +14,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from kravein import llm, registry, safety  # noqa: E402,F401
-from kravein.safety import Danger  # noqa: E402,F401
+from kraveil import llm, registry, safety  # noqa: E402,F401
+from kraveil.safety import Danger  # noqa: E402,F401
 
 
 # Scheduled jobs
@@ -24,7 +24,7 @@ from kravein.safety import Danger  # noqa: E402,F401
 @pytest.fixture
 def store(tmp_path, monkeypatch):
     """Point the job store at a temp dir, and never deliver for real."""
-    from kravein import jobs as jobs_mod
+    from kraveil import jobs as jobs_mod
 
     monkeypatch.setattr(jobs_mod, "STORE", tmp_path / "jobs.json")
     monkeypatch.setattr(jobs_mod, "LOCK", tmp_path / "jobs.lock")
@@ -48,10 +48,10 @@ def test_tick_imports_nothing_heavy(store):
 
     code = (
         "import sys\n"
-        "from kravein import jobs\n"
+        "from kraveil import jobs\n"
         "jobs.main(['tick'])\n"
         "heavy = sorted(m for m in sys.modules if m.startswith(("
-        "'kravein.agent','kravein.llm','kravein.registry','kravein.cline',"
+        "'kraveil.agent','kraveil.llm','kraveil.registry','kraveil.cline',"
         "'google','requests','fastapi')))\n"
         "print('HEAVY:' + ','.join(heavy))\n"
     )
@@ -166,7 +166,7 @@ def test_the_model_cannot_confirm_its_own_destructive_action(monkeypatch, tmp_pa
     no confirmer at all. `confirm` inside the model's params is now ignored;
     only a trusted caller's keyword argument counts.
     """
-    from kravein import registry, safety
+    from kraveil import registry, safety
 
     victim = tmp_path / "victim.txt"
     victim.write_text("keep me")
@@ -184,7 +184,7 @@ def test_the_model_cannot_confirm_its_own_destructive_action(monkeypatch, tmp_pa
 
 def test_an_unattended_refusal_is_remembered_for_the_turn(monkeypatch):
     """Refusing without recording left the retry-under-another-verb path open."""
-    from kravein.safety import (
+    from kraveil.safety import (
         ConfirmationRequired, Danger, Verdict, confirmer_scope, describe_targets, enforce,
     )
 
@@ -231,7 +231,7 @@ def test_the_clock_reaches_the_model_without_touching_the_system_prompt():
     every second would invalidate it on every request. It goes at the end of
     the messages instead, where the tail already differs each turn.
     """
-    from kravein.agent import Agent
+    from kraveil.agent import Agent
 
     agent = Agent(source="test")
     agent.messages = [{"role": "user", "content": "remind me next Tuesday"}]
@@ -264,7 +264,7 @@ def test_a_recycled_pid_does_not_look_like_a_live_runner(store, monkeypatch):
     store.run_job = lambda job: (True, "ok", "")
     job = store.add(prompt="x", when=store.now_utc(), kind="notify")
 
-    # A real, live process that is emphatically not a Kravein runner.
+    # A real, live process that is emphatically not a Kraveil runner.
     other = subprocess.Popen(["sleep", "30"])
     try:
         store._update(

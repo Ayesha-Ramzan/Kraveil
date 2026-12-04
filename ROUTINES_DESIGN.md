@@ -52,12 +52,12 @@ the first week. It gets factored out — see §5.
 
 ## 1. Data layer — `routines.json`
 
-`~/.local/state/kravein/routines.json`, atomic tmp+rename, `routines.lock`
+`~/.local/state/kraveil/routines.json`, atomic tmp+rename, `routines.lock`
 alongside it. Identical idiom to `jobs.py`; the lock is a separate file for the
 same reason (a rename swaps the inode, so a `flock` on the store guards a path
 that no longer exists).
 
-History is **not** in this file. `~/.local/state/kravein/routine-days.jsonl`
+History is **not** in this file. `~/.local/state/kraveil/routine-days.jsonl`
 gets one append-only line per closed day, mirroring `job-runs.jsonl`. The store
 stays small and rewritable; history stays cheap to append and never rewritten.
 
@@ -209,13 +209,13 @@ drift.
 
 ## 2. The logic engine
 
-New module `kravein/routines.py`. **Stdlib plus `config` only.** Same rule as
+New module `kraveil/routines.py`. **Stdlib plus `config` only.** Same rule as
 `jobs.py`, same reason, and it should get the same test that fails if anything
 heavy shows up in `sys.modules` after an empty pass.
 
 ### How it hooks into the tick
 
-One systemd timer, not two. `kravein/jobs.py:main()` gains one line:
+One systemd timer, not two. `kraveil/jobs.py:main()` gains one line:
 
 ```python
 if command == "tick":
@@ -309,7 +309,7 @@ and it is already free: it is what `requires` means. It is also, in practice,
 the mechanic that works, because the cost of not confirming is visible and
 cumulative.
 
-*Hard blocking* — Kravein interferes with the machine until you confirm: locks
+*Hard blocking* — Kraveil interferes with the machine until you confirm: locks
 the screen, closes the browser, blocks a site. **I recommend against building
 this, and it should not be in phase 1.** Three reasons, in order of weight:
 
@@ -369,13 +369,13 @@ Because `connect()` blocks for the session's lifetime (§0). The tick is a 50 ms
 process; it cannot host a WhatsApp session, and it must not try to open one per
 message.
 
-So: **`kravein-whatsapp.service`**, a systemd user unit, `Restart=always`,
+So: **`kraveil-whatsapp.service`**, a systemd user unit, `Restart=always`,
 `WantedBy=default.target`. It owns the neonize client and nothing else.
 
 ```
-kravein/whatsapp_service.py   # the resident process: session, socket, events
-kravein/platform/whatsapp.py  # thin client used by everything else: send(), state()
-systemd/kravein-whatsapp.service
+kraveil/whatsapp_service.py   # the resident process: session, socket, events
+kraveil/platform/whatsapp.py  # thin client used by everything else: send(), state()
+systemd/kraveil-whatsapp.service
 ```
 
 `platform/whatsapp.py` imports nothing heavy — it talks to the socket. `neonize`
@@ -386,7 +386,7 @@ lives; skills never touch the transport directly.
 
 ### IPC
 
-A unix domain socket at `$XDG_RUNTIME_DIR/kravein/whatsapp.sock`, mode 0600,
+A unix domain socket at `$XDG_RUNTIME_DIR/kraveil/whatsapp.sock`, mode 0600,
 line-delimited JSON.
 
 Not HTTP-on-loopback. The web push in `jobs._push_to_web` uses HTTP because a
@@ -414,14 +414,14 @@ an unofficial WhatsApp client is a habit tracker that silently stops one day.
 ### Pairing and the QR
 
 `NewClient(name, ...)` with a session database at
-`~/.local/share/kravein/whatsapp/session.db`, mode 0600, directory 0700. That
+`~/.local/share/kraveil/whatsapp/session.db`, mode 0600, directory 0700. That
 file is a full WhatsApp device login. Three things follow, and they are not
 optional:
 
 - It goes in `safety.py`'s protected paths, so no skill can read, move or delete
   it.
 - It is excluded from anything that syncs or backs up the data dir.
-- `kravein doctor` reports its presence and mode, because a 0644 session file is
+- `kraveil doctor` reports its presence and mode, because a 0644 session file is
   a credential leak with no symptom.
 
 The QR arrives through the client's `qr` callback as raw bytes. **The QR string
@@ -429,12 +429,12 @@ is a login credential for its validity window.** It is never logged, never
 written to the audit trail, and never rendered anywhere but the two surfaces
 below.
 
-*Console* — `kravein whatsapp link` renders it as ASCII in the terminal using
+*Console* — `kraveil whatsapp link` renders it as ASCII in the terminal using
 `qrcode`, which is already a dependency (it is in `requirements-linux.txt` for
 the old Connect gateway). Blocks until paired or cancelled.
 
 *Web* — the service writes the current QR and its expiry to
-`$XDG_RUNTIME_DIR/kravein/whatsapp-qr.json` (0600, runtime dir only, never the
+`$XDG_RUNTIME_DIR/kraveil/whatsapp-qr.json` (0600, runtime dir only, never the
 state dir). `GET /api/whatsapp` serves the connection state and, while pairing,
 the current code. The panel renders it as an inline SVG.
 
@@ -483,13 +483,13 @@ process that can control this machine.** Four rules, all load-bearing:
 4. **Confirmations are audited** with their source, so `source: "whatsapp"` on a
    completed step is visible in the panel and in `audit.jsonl`.
 
-Rate: nags are capped per step, and Kravein only ever messages the owner. Worth
+Rate: nags are capped per step, and Kraveil only ever messages the owner. Worth
 stating plainly — `neonize` is an unofficial client built on whatsmeow, and
 WhatsApp can ban a number for automated use with no appeal process. Messaging
 only yourself from your own linked device is the low-risk end of that, but it is
 not zero, and the number at stake is a personal one.
 
-*(Noting for the record: you previously said you would never use Kravein for
+*(Noting for the record: you previously said you would never use Kraveil for
 WhatsApp automation because that account is personal. This request overrides
 that, which is your call — flagging it once so it is a decision rather than an
 oversight.)*
@@ -502,7 +502,7 @@ oversight.)*
 
 `web/components/HabitsView.tsx`, nav id `habits`, in the **Machine** group
 directly below **Schedule**. It belongs next to its sibling: both answer "what
-happens at what time". The Agent group is Kravein's own internals (activity,
+happens at what time". The Agent group is Kraveil's own internals (activity,
 brain, settings) and this is not that.
 
 Add `"habits"` to `VIEWS` in `tools/check_layout.py`. That script is the only
@@ -525,7 +525,7 @@ Long inner regions (the history strip) scroll horizontally inside their own
 **1 — Status banner.** Two conditions, one row, and it comes before everything
 because a routine list that cannot fire looks identical to one that can:
 
-- `kravein-jobs.timer` inactive → nothing will ever nag. Loud, with the
+- `kraveil-jobs.timer` inactive → nothing will ever nag. Loud, with the
   `systemctl --user enable --now` line.
 - WhatsApp `unlinked` / `reconnecting` → an escalation channel is dead. Quieter,
   with a **Link** button that opens the QR.
@@ -593,27 +593,27 @@ answers is what happens next, not what happened.
 
 | Path | What |
 |---|---|
-| `kravein/routines.py` | Store + state machine. Stdlib + `config` only. |
-| `kravein/skills/routines.py` | `add_routine`, `add_routine_step`, `edit_routine_step`, `complete_step`, `skip_step`, `routine_status`, `routine_history`, `pause_routine` |
-| `kravein/delivery.py` | Notification / speech / web push, lifted out of `jobs.py` |
-| `kravein/whatsapp_service.py` | The resident neonize process |
-| `kravein/platform/whatsapp.py` | Socket client: `send()`, `state()`, `link()` |
-| `systemd/kravein-whatsapp.service` | User unit |
+| `kraveil/routines.py` | Store + state machine. Stdlib + `config` only. |
+| `kraveil/skills/routines.py` | `add_routine`, `add_routine_step`, `edit_routine_step`, `complete_step`, `skip_step`, `routine_status`, `routine_history`, `pause_routine` |
+| `kraveil/delivery.py` | Notification / speech / web push, lifted out of `jobs.py` |
+| `kraveil/whatsapp_service.py` | The resident neonize process |
+| `kraveil/platform/whatsapp.py` | Socket client: `send()`, `state()`, `link()` |
+| `systemd/kraveil-whatsapp.service` | User unit |
 | `web/components/HabitsView.tsx` | The panel |
 
 **Changed**
 
 | Path | Change |
 |---|---|
-| `kravein/jobs.py` | `main()` also runs `routines.tick()`; `deliver` moves to `delivery.py` and is re-exported so nothing else breaks |
-| `kravein/safety.py` | `session.db` added to protected paths |
-| `kravein/server.py` | `/api/habits`, `/api/routine-event`, `/api/whatsapp` |
+| `kraveil/jobs.py` | `main()` also runs `routines.tick()`; `deliver` moves to `delivery.py` and is re-exported so nothing else breaks |
+| `kraveil/safety.py` | `session.db` added to protected paths |
+| `kraveil/server.py` | `/api/habits`, `/api/routine-event`, `/api/whatsapp` |
 | `web/components/Shell.tsx` | `habits` nav item under Schedule |
 | `web/lib/protocol.ts` | `routine_event` frame |
 | `tools/check_layout.py` | `habits` in `VIEWS` |
 | `install-linux.sh` | Optional WhatsApp unit, alongside the jobs timer |
 | `requirements-linux.txt` | `neonize>=0.4.3`, in its own optional section |
-| `kravein/cli.py` | `kravein whatsapp link|status|unlink` |
+| `kraveil/cli.py` | `kraveil whatsapp link|status|unlink` |
 
 The `delivery.py` extraction is the only structural change to existing code, and
 it is what stops routines from importing jobs to reach `deliver()`. Without it,
@@ -762,7 +762,7 @@ dependency and the CLI needs it anyway, so the API sends rows of bits and the
 panel draws rectangles — no JS dependency, and the raw code never reaches the
 page in a form anything else would recognise as a credential.
 
-**`kravein whatsapp link` hung forever, and three things caused it.** The unit was never deployed
+**`kraveil whatsapp link` hung forever, and three things caused it.** The unit was never deployed
 (the installer printed the enable command instead of running it); the service auto-started a
 pairing session at boot because `session.db` existed, even with no device registered, which burned
 the window minutes before anyone looked; and `begin_link` could not restart a lapsed session
@@ -791,8 +791,8 @@ in both the terminal and the web panel.
 ## 10. Phase 5: inbound confirmations
 
 **Where the write happens, and why not through the server.** The brief said to
-route inbound commands to "the main Kravein event loop". There isn't one that
-is always up: `kravein serve` is opt-in, so a "done" sent with the browser
+route inbound commands to "the main Kraveil event loop". There isn't one that
+is always up: `kraveil serve` is opt-in, so a "done" sent with the browser
 closed would have done nothing. The service writes to `routines.py` directly —
 `routines.lock` already makes that safe alongside the minutely tick, which is
 what the lock was for — and then best-effort pushes `routine_event` to the web
@@ -811,8 +811,8 @@ step nobody did.
 
 Then `parse_command` — plain `==` against `done`, `skip`, `status`, `pause`,
 with an optional step id of the shape `s<digits>`. No model, ever. A test
-asserts the inbound path leaves `kravein.agent`, `kravein.llm` and
-`kravein.registry` out of `sys.modules` entirely, so this is structural rather
+asserts the inbound path leaves `kraveil.agent`, `kraveil.llm` and
+`kraveil.registry` out of `sys.modules` entirely, so this is structural rather
 than a promise.
 
 **Silence is the security property.** Every rejection returns `("", "")` — no

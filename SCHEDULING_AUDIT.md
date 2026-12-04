@@ -3,8 +3,8 @@
 Design record for the scheduled-jobs subsystem. Written before implementation
 on 2026-09-06, amended afterwards with what testing actually found.
 
-Status: **built**. See `kravein/jobs.py`, `kravein/skills/schedule.py`,
-`systemd/kravein-jobs.{service,timer}` and `web/components/JobsView.tsx`.
+Status: **built**. See `kraveil/jobs.py`, `kraveil/skills/schedule.py`,
+`systemd/kraveil-jobs.{service,timer}` and `web/components/JobsView.tsx`.
 
 ---
 
@@ -26,8 +26,8 @@ the web blocks a worker on `events.Session.confirm`, and the daemon supplies
 **none** — so background requests cannot approve their own destructive actions.
 That policy is what a scheduled job has to inherit.
 
-**Background work.** `server.py` (asyncio, only during `kravein serve`),
-`daemon.py` (threading socketserver, only during `kravein daemon`), plus ad-hoc
+**Background work.** `server.py` (asyncio, only during `kraveil serve`),
+`daemon.py` (threading socketserver, only during `kraveil daemon`), plus ad-hoc
 daemon threads with a `threading.Event` stop flag — `gentle.py` is the
 reference. **None of these runs continuously**; no user service was installed.
 
@@ -89,7 +89,7 @@ already classify these in `llm._is_quota_error`); run history as JSONL.
 
 - **A — one systemd timer per job.** Maximum robustness, but N unit files, a
   `daemon-reload` per mutation, and two sources of truth that drift.
-- **B — in-process scheduler in `kravein daemon`.** Cleanest architecture, one
+- **B — in-process scheduler in `kraveil daemon`.** Cleanest architecture, one
   source of truth — and it only works if the daemon is running, which it was
   not. A missed reminder because a service was down is a silent, trust-
   destroying failure.
@@ -124,7 +124,7 @@ is the wrong signal, so `run_job` watches tool results and reports it failed.
 
 **Cold start is real.** Routing the tick through `cli.py` costs ~250ms because
 that module imports the Agent, LLM facade and registry at import time. A
-dedicated `python -m kravein.jobs` entry point costs ~50ms. Over 1,440 ticks a
+dedicated `python -m kraveil.jobs` entry point costs ~50ms. Over 1,440 ticks a
 day that is the difference between 6 minutes of CPU and 1. Asserted by a test.
 
 **You cannot flock a file you replace.** `jobs.json` is written by atomic
@@ -133,7 +133,7 @@ rename, so a lock on it guards a dead inode and two ticks can both hold it.
 
 **Pid liveness is not pid identity.** Linux recycles pids; `os.kill(pid, 0)` on
 a number recorded an hour ago can succeed against something unrelated, pinning
-a job in `running` for ever. `/proc/<pid>/cmdline` must contain `kravein`.
+a job in `running` for ever. `/proc/<pid>/cmdline` must contain `kraveil`.
 
 **The clock belongs in the messages, not the system prompt.** The system prompt
 is the cached prefix; a value changing every second invalidates it on every

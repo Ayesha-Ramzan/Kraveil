@@ -35,7 +35,7 @@ test("an agent role's first slot offers only verified models, with a reason", ()
   assert.equal(first.find((o) => o.key === "a:ok")?.disabled, false);
   const raw = first.find((o) => o.key === "a:raw");
   assert.equal(raw?.disabled, true);
-  assert.match(raw?.reason ?? "", /not probed: run `kravein models probe a:raw`/);
+  assert.match(raw?.reason ?? "", /not probed: run `kraveil models probe a:raw`/);
   assert.match(first.find((o) => o.key === "a:bad")?.reason ?? "", /failed.*HTTPError 404/);
 });
 

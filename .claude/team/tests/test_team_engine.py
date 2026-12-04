@@ -17,7 +17,7 @@ import time
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parents[3]          # repository root
-T = Path(tempfile.mkdtemp(prefix="kravein-team-test-"))
+T = Path(tempfile.mkdtemp(prefix="kraveil-team-test-"))
 G = ["git", "-c", "user.email=t@t", "-c", "user.name=t"]
 M = "main"
 res: list[bool] = []
@@ -54,7 +54,7 @@ _ro = R / ".claude/team/roster.json"
 _r = json.loads(_ro.read_text())
 _r["frozen"] = {"paths": ["main.py", "actions/", "extra/"]}
 _ro.write_text(json.dumps(_r, indent=2))
-for f, c in {"kravein/agent.py": "x", "kravein/skills/a.py": "y", "docs/spec.md": "z", "src/main.kt": "m",
+for f, c in {"kraveil/agent.py": "x", "kraveil/skills/a.py": "y", "docs/spec.md": "z", "src/main.kt": "m",
              "kb/state/project-state.md": "# v1\n", "kb/modules/engine.md": "e", "kb/modules/skills.md": "s",
              "main.py": "win", "actions/a.py": "win", "extra/A.java": "j"}.items():
     (R / f).parent.mkdir(parents=True, exist_ok=True)
@@ -93,14 +93,14 @@ def bash(cmd, cwd=WT, agent=None):
 
 print("== edit guard ==")
 for name, path, want in [
-    ("own file", WT / "kravein/agent.py", 0), ("skills file", WT / "kravein/skills/a.py", 2),
+    ("own file", WT / "kraveil/agent.py", 0), ("skills file", WT / "kraveil/skills/a.py", 2),
     ("own kb note", WT / "kb/modules/engine.md", 0), ("skills kb note", WT / "kb/modules/skills.md", 2),
     ("project-state", WT / "kb/state/project-state.md", 2), ("roster", WT / ".claude/team/roster.json", 2),
     ("outside repo", Path("/tmp/x.txt"), 0), ("state dir", WT / ".claude/team/state/unguard-engine", 2),
 ]:
     c, o = edit(path)
     expect(f"edit: engine -> {name}", c, want, o)
-c, o = edit(R / "kravein/skills/a.py", cwd=R)
+c, o = edit(R / "kraveil/skills/a.py", cwd=R)
 expect("edit: orchestrator may edit anything", c, 0, o)
 c, o = edit(R / ".claude/team/state/unguard-engine", cwd=R)
 expect("edit: orchestrator blocked from owner-only state", c, 2, o)
@@ -120,7 +120,7 @@ for name, cmd, cwd in [
     ("delete other agent branch", "git branch -D agent/skills", WT),
     ("delete main", f"git branch -d {M}", WT),
     ("delete remote branch", "git push origin --delete agent/skills", WT),
-    ("agent team grant", ".claude/team/bin/team grant engine kravein/skills/ 2 5", WT),
+    ("agent team grant", ".claude/team/bin/team grant engine kraveil/skills/ 2 5", WT),
     ("agent writes grants file", "echo x > .claude/team/runtime/grants.json", WT),
     ("chained push main", f"git add . && git commit -m ok && git push origin {M}", WT),
     ("git -C push main", f"git -C . push origin {M}", WT),
@@ -155,7 +155,7 @@ for name, cmd, cwd in [
     ("heredoc PR body mentions main", heredoc, WT),
     ("checkout file src/main.kt", "git checkout src/main.kt", WT),
     ("checkout -- file", f"git checkout -- {M}.kt", WT),
-    ("restore file from main", f"git checkout {M} -- kravein/agent.py", WT),
+    ("restore file from main", f"git checkout {M} -- kraveil/agent.py", WT),
     ("switch main (git itself refuses)", f"git switch {M}", WT),
     ("sync switch -C", f"git switch -C agent/engine origin/{M}", WT),
     ("merge origin/main", f"git merge origin/{M}", WT),
@@ -168,7 +168,7 @@ for name, cmd, cwd in [
     ("unrelated command", "ls && pytest -q", WT),
     ("orchestrator merges PR", "gh pr merge 3 --squash --delete-branch", R),
     ("orchestrator pushes review fix", "git push origin HEAD:agent/engine", R),
-    ("orchestrator team grant", ".claude/team/bin/team grant skills kravein/platform/ 2 7", R),
+    ("orchestrator team grant", ".claude/team/bin/team grant skills kraveil/platform/ 2 7", R),
 ]:
     c, o = bash(cmd, cwd)
     expect(f"allow: {name}", c, 0, o)
@@ -186,14 +186,14 @@ expect("kb+docs push blocked", c, 2, o)
 print("== owner override ==")
 STATE.mkdir(parents=True, exist_ok=True)
 (STATE / "unguard-engine").write_text(str(int(time.time()) + 600))
-c, o = edit(WT / "kravein/skills/a.py")
+c, o = edit(WT / "kraveil/skills/a.py")
 expect("unguarded engine may edit skills file", c, 0, o)
 c, o = bash("git push origin agent/skills")
 expect("unguarded engine push not blocked", c, 0, o)
-c, o = edit(WT / "kravein/agent.py", agent="skills")
+c, o = edit(WT / "kraveil/agent.py", agent="skills")
 expect("override is per agent (skills still guarded)", c, 2, o)
 (STATE / "unguard-engine").write_text(str(int(time.time()) - 1))
-c, o = edit(WT / "kravein/skills/a.py")
+c, o = edit(WT / "kraveil/skills/a.py")
 expect("expired override -> guarded again", c, 2, o)
 
 print("== guard log & briefing ==")
@@ -208,24 +208,24 @@ expect("agent briefing shows owner override", "OWNER OVERRIDE ACTIVE" in o, True
 (STATE / "unguard-engine").unlink()
 
 print("== grants ==")
-p = sh([str(BIN / "team"), "grant", "engine", "kravein/skills/", "1", "5"], R, clean_env())
-expect("orchestrator grants engine kravein/skills/", p.returncode, 0, p.stdout + p.stderr)
-c, o = edit(WT / "kravein/skills/a.py")
+p = sh([str(BIN / "team"), "grant", "engine", "kraveil/skills/", "1", "5"], R, clean_env())
+expect("orchestrator grants engine kraveil/skills/", p.returncode, 0, p.stdout + p.stderr)
+c, o = edit(WT / "kraveil/skills/a.py")
 expect("granted path editable", c, 0, o)
-c, o = edit(WT / "kravein/platform/x.py")
+c, o = edit(WT / "kraveil/platform/x.py")
 expect("non-granted path still blocked", c, 2, o)
 c, o = hook("session_context.py", {"cwd": str(WT), "source": "startup"})
-expect("briefing lists grant", "Active grants" in o and "kravein/skills/" in o, True, o)
+expect("briefing lists grant", "Active grants" in o and "kraveil/skills/" in o, True, o)
 p = sh([str(BIN / "team"), "grant", "engine", "docs/", "1", "5"], R, clean_env(KRV_AGENT="engine"))
 expect("team grant refused when run as an agent", p.returncode, 1, p.stdout + p.stderr)
-(WT / "kravein/skills/a.py").write_text("granted change\n")
+(WT / "kraveil/skills/a.py").write_text("granted change\n")
 sh(G + ["commit", "-qam", "granted"], WT)
 p = sh([sys.executable, str(WT / ".claude/team/bin/check_branch.py")], WT, clean_env())
 expect("check_branch accepts granted file", p.returncode == 0 and "OK:" in p.stdout, True, p.stdout + p.stderr)
 sh([str(BIN / "team"), "revoke", "engine"], R, clean_env())
 p = sh([sys.executable, str(WT / ".claude/team/bin/check_branch.py")], WT, clean_env())
 expect("check_branch flags file after revoke", p.returncode == 1 and "owned by skills" in p.stdout, True, p.stdout + p.stderr)
-c, o = edit(WT / "kravein/skills/a.py")
+c, o = edit(WT / "kraveil/skills/a.py")
 expect("revoked grant -> edit blocked again", c, 2, o)
 p = sh([str(BIN / "team"), "grant", "engine", ".github/workflows/x.yml", "1", "5"], R, clean_env())
 p = sh([str(BIN / "team"), "grants"], R, clean_env())
@@ -251,8 +251,8 @@ print("== dotted paths ==")
 def owner(path):
     code = f"import sys; sys.path.insert(0, {str(BIN)!r}); import team_lib; print(team_lib.owner_of({path!r}))"
     return sh([sys.executable, "-c", code], R, clean_env()).stdout.strip()
-expect("./kravein/ path belongs to engine", owner("./kravein/agent.py"), "engine")
-expect("kravein/skills/ belongs to skills", owner("kravein/skills/a.py"), "skills")
+expect("./kraveil/ path belongs to engine", owner("./kraveil/agent.py"), "engine")
+expect("kraveil/skills/ belongs to skills", owner("kraveil/skills/a.py"), "skills")
 expect(".github/ISSUE_TEMPLATE stays orchestrator", owner(".github/ISSUE_TEMPLATE/task.md"), "orchestrator")
 expect("unlisted path belongs to orchestrator", owner("docs/spec.md"), "orchestrator")
 
@@ -263,9 +263,9 @@ for name, path in [("main.py", "main.py"), ("actions/ prefix", "actions/a.py"),
     expect(f"frozen: agent blocked on {name}", c == 2 and "frozen" in o and "roster.json" in o, True, o)
     c, o = edit(R / path, cwd=R)
     expect(f"frozen: orchestrator blocked on {name}", c == 2 and "frozen" in o, True, o)
-c, o = edit(R / "kravein/agent.py", cwd=R)
+c, o = edit(R / "kraveil/agent.py", cwd=R)
 expect("frozen: orchestrator may still edit non-frozen", c, 0, o)
-c, o = edit(WT / "kravein/agent.py", agent="engine")
+c, o = edit(WT / "kraveil/agent.py", agent="engine")
 expect("frozen: agent may still edit own non-frozen file", c, 0, o)
 c, o = edit(WT / "main.pyx", agent="engine")
 expect("frozen: exact entry does not prefix-match (main.pyx is not main.py)", "frozen" in o, False, o)
@@ -280,9 +280,9 @@ expect("frozen: state dir still blocked for orchestrator", c, 2, o)
 print("== frozen paths via bash ==")
 for cmd, want in [
     ("sed -i 's/a/b/' main.py", 2), ("rm -f actions/a.py", 2), ("echo x > main.py", 2), ("echo x >>main.py", 2),
-    ("cp kravein/agent.py extra/A.java", 2), ("git rm actions/a.py", 2), ("mv main.py old.py", 2),
+    ("cp kraveil/agent.py extra/A.java", 2), ("git rm actions/a.py", 2), ("mv main.py old.py", 2),
     ("cat main.py", 0), ("grep -n x actions/a.py", 0), ("cp main.py /tmp/x.py", 0), ("sed -n 1,5p main.py", 0),
-    ("sed -i 's/a/b/' kravein/agent.py", 0), ("echo x > /tmp/main.py", 0), ("rm -f kravein/agent.pyc", 0),
+    ("sed -i 's/a/b/' kraveil/agent.py", 0), ("echo x > /tmp/main.py", 0), ("rm -f kraveil/agent.pyc", 0),
 ]:
     c, o = bash(cmd, agent="engine")
     expect(f"bash frozen (engine): {cmd}", c, want, o)

@@ -11,9 +11,9 @@ from pathlib import Path
 
 import pytest
 
-from kravein import registry
-from kravein.agents import load_profile
-from kravein.safety import Danger
+from kraveil import registry
+from kraveil.agents import load_profile
+from kraveil.safety import Danger
 
 REPO = Path(__file__).resolve().parents[2]
 SCENARIOS = REPO / "tools" / "eval" / "agents"
@@ -107,7 +107,7 @@ def test_research_has_no_state_changing_tool_but_documents_and_memory():
     ("forget", {"key": "k"}),
 ])
 def test_research_cannot_write_memory_through_dispatch(call, monkeypatch, tmp_path):
-    from kravein import config
+    from kraveil import config
     monkeypatch.setattr(config, "DATA_DIR", tmp_path, raising=False)
     name, args = call
     out = registry.dispatch(name, args, allowed=_tools("research"))

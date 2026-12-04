@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "kravein-connect-android"
+rootProject.name = "kraveil-connect-android"
 include(":app")

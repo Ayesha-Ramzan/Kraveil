@@ -9,8 +9,8 @@ import time
 
 import pytest
 
-from kravein import config, events, phone, webauth
-from kravein.safety import Danger
+from kraveil import config, events, phone, webauth
+from kraveil.safety import Danger
 
 
 @pytest.fixture(autouse=True)

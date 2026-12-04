@@ -3,7 +3,7 @@
 `cp x ~/.config/systemd/user/evil.service` used to be MODERATE and landed a
 persistent user unit with no card. Whatever the verb, and whether or not the
 target exists: a login/startup surface asks (DESTRUCTIVE, never "Always");
-Kravein's own config/state/data is refused.
+Kraveil's own config/state/data is refused.
 """
 
 from __future__ import annotations
@@ -16,8 +16,8 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
 
-from kravein import config  # noqa: E402
-from kravein.safety import Danger, classify_command  # noqa: E402
+from kraveil import config  # noqa: E402
+from kraveil.safety import Danger, classify_command  # noqa: E402
 
 
 @pytest.fixture
@@ -89,7 +89,7 @@ def test_startup_surfaces_ask_and_never_offer_always(surface, verb, existing, ho
 @pytest.mark.parametrize("existing", [False, True], ids=["new", "existing"])
 @pytest.mark.parametrize("verb", sorted(VERBS))
 @pytest.mark.parametrize("where", ["config", "state", "data"])
-def test_kravein_own_dirs_are_refused(where, verb, existing, home):
+def test_kraveil_own_dirs_are_refused(where, verb, existing, home):
     root = {"config": config.CONFIG_DIR, "state": config.STATE_DIR, "data": config.DATA_DIR}[where]
     target = root / "keys.json"
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -128,7 +128,7 @@ def test_relative_write_after_cd_into_a_sensitive_dir_asks(home):
     assert classify_command("cd ~/.ssh && cp /tmp/a authorized_keys").needs_confirmation
 
 
-def test_unresolvable_kravein_targets_are_refused(home):
+def test_unresolvable_kraveil_targets_are_refused(home):
     v = classify_command(f"cp /tmp/a {config.STATE_DIR}/x*", cwd=home)
     assert v.blocked
 

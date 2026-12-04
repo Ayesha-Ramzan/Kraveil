@@ -7,8 +7,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from kravein.platform import apps, desktop, shell  # noqa: E402
-from kravein.skills import apps as skill_apps  # noqa: E402
+from kraveil.platform import apps, desktop, shell  # noqa: E402
+from kraveil.skills import apps as skill_apps  # noqa: E402
 
 
 def _entry(name, exe, tmp_path, **kw):

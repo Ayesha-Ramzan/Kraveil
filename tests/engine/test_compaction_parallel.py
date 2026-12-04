@@ -8,9 +8,9 @@ import time
 import pytest
 
 from conftest import _agent_with
-from kravein import audit, config, llm, registry, safety
-from kravein.registry import skill
-from kravein.safety import Danger, Verdict
+from kraveil import audit, config, llm, registry, safety
+from kraveil.registry import skill
+from kraveil.safety import Danger, Verdict
 
 RAN: list[str] = []
 THREADS: set[str] = set()
@@ -94,7 +94,7 @@ def test_an_all_safe_round_runs_in_parallel_in_call_order():
     assert took < 0.75, took                                   # ~0.3 s, not 0.9 s
     results = [m["content"] for m in agent.messages if m.get("role") == "tool"]
     assert [r.split()[1] for r in results] == ["a", "b", "c"]  # call order kept
-    assert all(t.startswith("kravein-tool") for t in THREADS)
+    assert all(t.startswith("kraveil-tool") for t in THREADS)
 
 
 def test_a_round_with_anything_above_safe_runs_serially():
@@ -105,7 +105,7 @@ def test_a_round_with_anything_above_safe_runs_serially():
     agent.ask("mixed")
     assert time.monotonic() - started >= 0.6
     assert RAN == ["a", "change:x", "b"]
-    assert not any(t.startswith("kravein-tool") for t in THREADS)
+    assert not any(t.startswith("kraveil-tool") for t in THREADS)
 
 
 def test_parallel_untrusted_results_still_taint_the_run():
@@ -165,7 +165,7 @@ def test_parallel_can_be_switched_off(monkeypatch):
                         else real(k, d))
     agent, _ = _agent_with([calls(("zz_slow", {"name": "a"}), ("zz_slow", {"name": "b"})), say("x")])
     agent.ask("go")
-    assert not any(t.startswith("kravein-tool") for t in THREADS)
+    assert not any(t.startswith("kraveil-tool") for t in THREADS)
 
 
 # -- clearing -----------------------------------------------------------------------------

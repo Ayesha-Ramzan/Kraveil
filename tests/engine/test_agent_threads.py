@@ -9,8 +9,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from kravein import config, llm, registry  # noqa: E402
-from kravein.agents import history  # noqa: E402
+from kraveil import config, llm, registry  # noqa: E402
+from kraveil.agents import history  # noqa: E402
 from conftest import _agent_with  # noqa: E402
 
 
@@ -43,7 +43,7 @@ def test_two_principals_do_not_share_a_history():
 
 def test_web_session_uses_its_principals_thread(monkeypatch):
     import asyncio
-    from kravein import events, server
+    from kraveil import events, server
 
     loop = asyncio.new_event_loop()
     try:
@@ -76,7 +76,7 @@ def test_history_db_is_owner_only(tmp_path):
 
 
 def test_plain_alias_does_not_inherit_an_old_preset():
-    from kravein.registry import skill
+    from kraveil.registry import skill
 
     @skill(name="zz_first", category="zz_test", aliases={"zz_shared": {"action": "pause"}})
     def zz_first(action: str = "") -> str:

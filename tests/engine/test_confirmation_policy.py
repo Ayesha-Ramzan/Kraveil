@@ -20,8 +20,8 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
 
-from kravein import audit, config, registry, safety  # noqa: E402
-from kravein.safety import Danger, Verdict  # noqa: E402
+from kraveil import audit, config, registry, safety  # noqa: E402
+from kraveil.safety import Danger, Verdict  # noqa: E402
 
 LIVE = ["web", "web-panel", "voice", "voice-live", "cli", "cli-ask"]
 NOT_LIVE = ["daemon-run", "whatsapp", "cli-run", "local", "test", "", "unknown"]
@@ -260,7 +260,7 @@ def test_stored_auto_reads_as_ask():
 
 def test_restart_comes_back_as_ask(tmp_path):
     safety.set_confirmation_mode("auto", 600)
-    code = "from kravein import safety; print(safety.confirmation_policy()['mode'])"
+    code = "from kraveil import safety; print(safety.confirmation_policy()['mode'])"
     env = {**os.environ, "XDG_CONFIG_HOME": str(tmp_path.parent), "PYTHONPATH": str(ROOT)}
     # Same dir the app derives from XDG_CONFIG_HOME.
     app_dir = tmp_path.parent / config.APP_NAME
@@ -280,7 +280,7 @@ def test_no_skill_touches_the_policy():
     )
     offenders = [
         str(p.relative_to(ROOT))
-        for p in (ROOT / "kravein" / "skills").rglob("*.py")
+        for p in (ROOT / "kraveil" / "skills").rglob("*.py")
         if pattern.search(p.read_text())
     ]
     assert offenders == []
@@ -302,8 +302,8 @@ def test_registry_has_no_skill_for_the_policy():
 # -- phone skills ride the same policy --------------------------------------
 
 def _phone(monkeypatch):
-    from kravein import phone
-    from kravein.skills import phone as ps
+    from kraveil import phone
+    from kraveil.skills import phone as ps
 
     link = {"device_id": "dev-pixel", "name": "Pixel",
             "capabilities": sorted(phone.command_names())}
@@ -378,13 +378,13 @@ def test_shell_settings_block_survives_auto_and_confirmation():
 
 
 def test_shell_settings_block_handles_home_and_env_spellings(monkeypatch, tmp_path):
-    monkeypatch.setattr(config, "CONFIG_DIR", Path.home() / ".config" / "kravein")
-    assert safety.classify_command("echo x > ~/.config/kravein/settings.json").blocked
+    monkeypatch.setattr(config, "CONFIG_DIR", Path.home() / ".config" / "kraveil")
+    assert safety.classify_command("echo x > ~/.config/kraveil/settings.json").blocked
     monkeypatch.setenv("XDG_CONFIG_HOME", str(Path.home() / ".config"))
     assert safety.classify_command(
-        "echo x > $XDG_CONFIG_HOME/kravein/settings.json").blocked
+        "echo x > $XDG_CONFIG_HOME/kraveil/settings.json").blocked
     assert safety.classify_command(
-        "echo x > ${HOME}/.config/kravein/./settings.json").blocked
+        "echo x > ${HOME}/.config/kraveil/./settings.json").blocked
 
 
 def test_shell_may_still_read_settings_and_write_other_settings_files():
@@ -406,19 +406,19 @@ def test_shell_may_still_list_and_read_the_settings_directory():
 
 def test_shell_glob_and_dir_spellings_with_home_and_env(monkeypatch, tmp_path):
     # A temporary HOME: the real one may hold the owner's settings.json, and
-    # since #211 reading Kravein's own config is refused (the old assertion here
+    # since #211 reading Kraveil's own config is refused (the old assertion here
     # that `cat` may read it only held because the files did not exist).
     monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setattr(config, "CONFIG_DIR", Path.home() / ".config" / "kravein")
+    monkeypatch.setattr(config, "CONFIG_DIR", Path.home() / ".config" / "kraveil")
     (config.CONFIG_DIR).mkdir(parents=True)
     (config.CONFIG_DIR / "settings.json").write_text("{}")
     for cmd in (
-        "sed -i s/true/false/ ~/.config/kravein/*.json",
-        "sed -i s/true/false/ ~/.config/kravein/settings.js*",
-        "cd ~/.config/kravein && sed -i s/true/false/ *",
-        "cp -r /tmp/evil/. ~/.config/kravein/",
-        "cp -r /tmp/evil/. $HOME/.config/kravein",
+        "sed -i s/true/false/ ~/.config/kraveil/*.json",
+        "sed -i s/true/false/ ~/.config/kraveil/settings.js*",
+        "cd ~/.config/kraveil && sed -i s/true/false/ *",
+        "cp -r /tmp/evil/. ~/.config/kraveil/",
+        "cp -r /tmp/evil/. $HOME/.config/kraveil",
     ):
         assert safety.classify_command(cmd).blocked, cmd
-    assert safety.classify_command("cat ~/.config/kravein/*.json").blocked   # reads: #211
-    assert not safety.classify_command("ls ~/.config/kravein/").blocked
+    assert safety.classify_command("cat ~/.config/kraveil/*.json").blocked   # reads: #211
+    assert not safety.classify_command("ls ~/.config/kraveil/").blocked

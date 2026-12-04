@@ -18,7 +18,7 @@ import time
 
 import pytest
 
-from kravein import events, live, voice, webauth
+from kraveil import events, live, voice, webauth
 
 TOKEN = "test-token-resume"
 HEADERS = {"Host": "127.0.0.1:8787"}
@@ -26,7 +26,7 @@ HEADERS = {"Host": "127.0.0.1:8787"}
 
 @pytest.fixture
 def app(monkeypatch):
-    from kravein.server import create_app
+    from kraveil.server import create_app
 
     webauth.clear_lan_hosts()
     webauth.clear_ui_tokens()
@@ -65,7 +65,7 @@ def _t(name):
 
 
 def _stub_llm(monkeypatch, script):
-    from kravein import llm as _llm
+    from kraveil import llm as _llm
 
     calls = {"n": 0, "seen": []}
 
@@ -93,7 +93,7 @@ def _stub_llm(monkeypatch, script):
 
 
 def _answer(text):
-    from kravein.llm import Reply
+    from kraveil.llm import Reply
 
     reply = Reply(provider="cline", model="stub")
     reply.text = text
@@ -177,7 +177,7 @@ def test_a_phone_resumes_its_own_session_but_not_another_phones(client):
 
 
 def test_a_session_expires_after_the_ttl(client, monkeypatch):
-    from kravein import server
+    from kraveil import server
 
     monkeypatch.setattr(server, "_session_ttl", lambda: 0.2)
     with _connect(client) as ws:
@@ -189,7 +189,7 @@ def test_a_session_expires_after_the_ttl(client, monkeypatch):
 
 
 def test_a_pending_confirmation_is_sent_again_on_resume(client, monkeypatch, tmp_path):
-    from kravein.llm import Reply, ToolCall
+    from kraveil.llm import Reply, ToolCall
 
     doomed = tmp_path / "doomed.txt"
     doomed.write_text("keep me")
@@ -222,8 +222,8 @@ def test_a_pending_confirmation_is_sent_again_on_resume(client, monkeypatch, tmp
 
 
 def test_an_expired_session_denies_its_pending_confirmation(client, monkeypatch, tmp_path):
-    from kravein import server
-    from kravein.llm import Reply, ToolCall
+    from kraveil import server
+    from kraveil.llm import Reply, ToolCall
 
     doomed = tmp_path / "doomed.txt"
     doomed.write_text("keep me")
@@ -282,7 +282,7 @@ def _start_voice(ws):
 
 
 def test_voice_survives_a_short_drop_and_is_reported_on_resume(client, voice_stub, monkeypatch):
-    from kravein import server
+    from kraveil import server
 
     monkeypatch.setattr(server, "_voice_grace", lambda: 5.0)
     with _connect(client) as ws:
@@ -301,7 +301,7 @@ def test_voice_survives_a_short_drop_and_is_reported_on_resume(client, voice_stu
 
 
 def test_voice_is_stopped_when_the_grace_runs_out(client, voice_stub, monkeypatch):
-    from kravein import server
+    from kraveil import server
 
     monkeypatch.setattr(server, "_voice_grace", lambda: 0.2)
     with _connect(client) as ws:

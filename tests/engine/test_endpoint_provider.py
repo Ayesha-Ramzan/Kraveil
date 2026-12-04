@@ -11,7 +11,7 @@ import sqlite3
 import pytest
 import requests
 
-from kravein import audit, config, llm, usage
+from kraveil import audit, config, llm, usage
 from test_model_roles import MSG, facade, settings  # noqa: F401  (fixture)
 
 KEY = "sk-deepseek-SECRET-1234"
@@ -138,9 +138,9 @@ def test_missing_key_or_model_is_unavailable(monkeypatch):
 
 
 def test_config_api_key_env_wins(monkeypatch):
-    monkeypatch.setenv("KRAVEIN_DEEPSEEK_API_KEY", "from-env")
+    monkeypatch.setenv("KRAVEIL_DEEPSEEK_API_KEY", "from-env")
     assert config.api_key("deepseek_api_key") == "from-env"
-    monkeypatch.delenv("KRAVEIN_DEEPSEEK_API_KEY")
+    monkeypatch.delenv("KRAVEIL_DEEPSEEK_API_KEY")
     monkeypatch.setenv("DEEPSEEK_API_KEY", "plain-env")
     assert config.api_key("deepseek_api_key") == "plain-env"
     assert config.api_key("") == ""
@@ -170,7 +170,7 @@ def test_profile_model_can_name_an_endpoint(facade, monkeypatch, keys):
                              "llm.provider_order": []})
     plan = [(p.name, m) for p, m in facade._plan("worker:research", "deepseek:deepseek-reasoner")]
     assert plan[0] == ("deepseek", "deepseek-reasoner") and plan[1][0] == "zen"
-    from kravein import agent as agent_mod
+    from kraveil import agent as agent_mod
     from conftest import _agent_with
 
     prof = agent_mod.AgentProfile(name="r", purpose="p", tools=("memory",), model="deepseek:x")
@@ -209,7 +209,7 @@ def test_no_endpoints_configured_changes_nothing(facade, monkeypatch):
 
 
 def test_doctor_lists_endpoints_and_anthropic_without_keys(monkeypatch, capsys, keys):
-    from kravein import cli
+    from kraveil import cli
 
     settings(monkeypatch, **{"llm.endpoints": {**ENDPOINTS, "Bad": ENDPOINTS["zai"]}})
     monkeypatch.setattr(config, "anthropic_api_key", lambda: "sk-ant-SECRET-9999")

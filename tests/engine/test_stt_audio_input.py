@@ -13,8 +13,8 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from kravein import audit  # noqa: E402
-from kravein.platform import stt  # noqa: E402
+from kraveil import audit  # noqa: E402
+from kraveil.platform import stt  # noqa: E402
 from test_live_audio import _run_in_thread, _wait, backend  # noqa: E402,F401
 
 
@@ -74,7 +74,7 @@ def test_live_session_never_warms_the_translate_model(backend, monkeypatch):
     """#192: Whisper stays out of Live entirely (no warm-up thread, no model load)."""
     import time
 
-    from kravein.live import LiveSession, NetworkAudio
+    from kraveil.live import LiveSession, NetworkAudio
 
     called = []
     monkeypatch.setattr(audit, "record", lambda *a, **k: None)

@@ -6,8 +6,8 @@ import types
 
 import pytest
 
-from kravein import safety
-from kravein.skills import browser as skill
+from kraveil import safety
+from kraveil.skills import browser as skill
 
 
 class FakePage:

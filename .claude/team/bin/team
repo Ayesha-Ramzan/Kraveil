@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Team control for the Kravein agent team.
+# Team control for the Kraveil agent team.
 #
 #   team up [--fresh] [--account 1|2|dir] [--task N] [agent...]   (--task: start already assigned to issue N)
-#                                    start agents in tmux session "kravein-team"; resumes previous conversations
+#                                    start agents in tmux session "kraveil-team"; resumes previous conversations
 #                                    unless --fresh. Default: all agents, models per roster "models".
 #   team account [1|2|dir|clear]    show / set the Claude account for agents and start-lead.sh (machine-local;
 #                                    only chooses CLAUDE_CONFIG_DIR, never logs anything in or out)
@@ -24,7 +24,7 @@ ROOT="$(dirname "$(git -C "$(dirname "$(readlink -f "$0")")" rev-parse --path-fo
 BIN="$ROOT/.claude/team/bin"
 STATE="$ROOT/.claude/team/state"
 RUNTIME="$ROOT/.claude/team/runtime"
-SESSION="kravein-team"
+SESSION="kraveil-team"
 AGENTS=$(python3 -c "import json;print(' '.join(json.load(open('$ROOT/.claude/team/roster.json'))['agents']))")
 mkdir -p "$STATE"
 

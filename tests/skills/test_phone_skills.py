@@ -15,9 +15,9 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from kravein import audit, phone, registry, safety  # noqa: E402
-from kravein.safety import Danger  # noqa: E402
-from kravein.skills import phone as ps  # noqa: E402
+from kraveil import audit, phone, registry, safety  # noqa: E402
+from kraveil.safety import Danger  # noqa: E402
+from kraveil.skills import phone as ps  # noqa: E402
 
 ALL = sorted(phone.command_names())
 PIXEL = {"device_id": "dev-pixel", "name": "Pixel", "capabilities": ALL}

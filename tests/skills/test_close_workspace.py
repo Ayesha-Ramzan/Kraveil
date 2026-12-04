@@ -14,8 +14,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from kravein import llm, registry, safety  # noqa: E402,F401
-from kravein.safety import Danger  # noqa: E402,F401
+from kraveil import llm, registry, safety  # noqa: E402,F401
+from kraveil.safety import Danger  # noqa: E402,F401
 from conftest import _FakeBackend, _FakeWindow, fake_desktop  # noqa: E402,F401
 
 
@@ -35,7 +35,7 @@ def test_close_workspace_is_registered_and_destructive():
 
 def test_close_workspace_asks_once_for_the_whole_workspace(fake_desktop):
     """One prompt, not one per window — the point of the skill."""
-    from kravein.skills import windows as win
+    from kraveil.skills import windows as win
 
     backend = fake_desktop(_FakeBackend([
         _FakeWindow("a", "foot", 2), _FakeWindow("b", "chrome", 2),
@@ -52,13 +52,13 @@ def test_close_workspace_asks_once_for_the_whole_workspace(fake_desktop):
     assert [w.id for w in backend.windows] == ["z"], "touched another workspace"
 
 
-def test_close_workspace_never_closes_the_window_hosting_kravein(fake_desktop, monkeypatch):
+def test_close_workspace_never_closes_the_window_hosting_kraveil(fake_desktop, monkeypatch):
     """Structural, not a matter of what the user answers.
 
     A window was once targeted by list position and the assistant killed its
     own terminal mid-task. A bulk close is exactly where that repeats.
     """
-    from kravein.skills import windows as win
+    from kraveil.skills import windows as win
 
     monkeypatch.setattr(win, "_own_pids", lambda: {4242})
     backend = fake_desktop(_FakeBackend([
@@ -70,13 +70,13 @@ def test_close_workspace_never_closes_the_window_hosting_kravein(fake_desktop, m
     with safety.confirmer_scope(lambda *_: True):
         out = win.close_workspace(workspace="2")
 
-    assert "mine" not in backend.closed, "closed the window running Kravein"
+    assert "mine" not in backend.closed, "closed the window running Kraveil"
     assert backend.closed == ["other"]
     assert "skipped" in out.lower()
 
 
 def test_close_workspace_refuses_when_only_its_own_window_is_there(fake_desktop, monkeypatch):
-    from kravein.skills import windows as win
+    from kraveil.skills import windows as win
 
     monkeypatch.setattr(win, "_own_pids", lambda: {4242})
     backend = fake_desktop(_FakeBackend([_FakeWindow("mine", "foot", 2, pid=4242)]))
@@ -91,7 +91,7 @@ def test_close_workspace_refuses_when_only_its_own_window_is_there(fake_desktop,
 
 
 def test_close_workspace_on_an_empty_workspace_asks_nothing(fake_desktop):
-    from kravein.skills import windows as win
+    from kraveil.skills import windows as win
 
     fake_desktop(_FakeBackend([_FakeWindow("z", "other", 3)]))
     asked = []
@@ -103,7 +103,7 @@ def test_close_workspace_on_an_empty_workspace_asks_nothing(fake_desktop):
 
 def test_close_workspace_reports_windows_that_would_not_close(fake_desktop):
     """An app showing a save prompt must be named, not silently counted."""
-    from kravein.skills import windows as win
+    from kraveil.skills import windows as win
 
     fake_desktop(_FakeBackend(
         [_FakeWindow("a", "foot", 2), _FakeWindow("b", "editor", 2)],
@@ -118,7 +118,7 @@ def test_close_workspace_reports_windows_that_would_not_close(fake_desktop):
 
 
 def test_close_workspace_declined_blocks_the_forced_retry(fake_desktop):
-    from kravein.skills import windows as win
+    from kraveil.skills import windows as win
 
     backend = fake_desktop(_FakeBackend([_FakeWindow("a", "foot", 2)]))
     asked = []
@@ -136,7 +136,7 @@ def test_wait_until_gone_returns_as_soon_as_windows_disappear():
     """It used to sleep a fixed 0.9s per window regardless."""
     import time as _time
 
-    from kravein.skills import windows as win
+    from kraveil.skills import windows as win
 
     backend = _FakeBackend([_FakeWindow("a", "foot", 2)])
     backend.windows = []                      # already gone

@@ -100,5 +100,5 @@ export const AUTO_COVERS: string[] = [
   "Jobs, routines and WhatsApp requests still ask.",
   "Shutdown, reboot and sudo still ask.",
   "Protected paths and other hard refusals stay blocked.",
-  "Turns off by itself after the time you choose, and when Kravein restarts.",
+  "Turns off by itself after the time you choose, and when Kraveil restarts.",
 ];

@@ -13,7 +13,7 @@ import time
 
 import pytest
 
-from kravein import config, jobs, phone
+from kraveil import config, jobs, phone
 
 
 @pytest.fixture(autouse=True)
@@ -135,7 +135,7 @@ def test_setting_off_sends_nothing(outbox, link, monkeypatch):
 
 
 def test_job_delivery_queues_for_phones_and_survives_failure(outbox, monkeypatch):
-    from kravein import delivery
+    from kraveil import delivery
 
     monkeypatch.setattr(delivery, "deliver", lambda *a, **k: {})
     jobs.deliver({"id": "j1", "title": "Reminder", "kind": "notify"}, "stretch")

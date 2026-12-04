@@ -1,11 +1,11 @@
 ---
 paths:
-  - "kravein/voice.py"
-  - "kravein/live.py"
-  - "kravein/platform/mic.py"
-  - "kravein/platform/stt.py"
-  - "kravein/platform/tts.py"
-  - "kravein/platform/audio.py"
+  - "kraveil/voice.py"
+  - "kraveil/live.py"
+  - "kraveil/platform/mic.py"
+  - "kraveil/platform/stt.py"
+  - "kraveil/platform/tts.py"
+  - "kraveil/platform/audio.py"
 ---
 
 # Hard-won knowledge: Voice
@@ -45,10 +45,10 @@ perfectly. A false start now resets to waiting instead of ending the listen. Rel
 capture pipe is reported as *the recorder stopped*, not as silence — conflating a dead recorder
 with a quiet room sends you debugging the wrong end.
 
-**`voice.mode` used to be read by nothing.** It was displayed in `kravein voice status` and
+**`voice.mode` used to be read by nothing.** It was displayed in `kraveil voice status` and
 consumed nowhere: the CLI hardcoded local, and the browser guessed a pipeline from a readiness
 snapshot and sent it as a decision. That snapshot only covered the *local* halves, so a machine
-with a Gemini key but no local speech model had voice disabled in the UI while `kravein voice live`
+with a Gemini key but no local speech model had voice disabled in the UI while `kraveil voice live`
 worked fine. `voice.resolve_mode()` is now the single resolver for every surface; the browser
 sends a preference and the server answers with the pipeline it actually started. An explicit
 `live` or `local` that cannot run is refused rather than downgraded — silently switching to the

@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from kravein import audit, cli, config, discovery, server, service, webauth
+from kraveil import audit, cli, config, discovery, server, service, webauth
 
 WIFI, ETH, DOCKER = "192.168.1.20", "10.0.0.7", "172.17.0.1"
 
@@ -141,7 +141,7 @@ def test_advertise_announces_type_port_and_txt(fakezc):
     zc = fakezc.instances[0]
     assert zc.interfaces == [WIFI]
     info = zc.registered[0]
-    assert info.type == "_kravein._tcp.local."
+    assert info.type == "_kraveil._tcp.local."
     assert info.kw["port"] == 8787
     assert info.kw["properties"] == {"fp": "ab" * 8, "v": "1"}
     assert info.kw["parsed_addresses"] == [WIFI]
@@ -288,13 +288,13 @@ def test_service_current_host_resolves_auto_and_stale(tmp_path, monkeypatch):
     monkeypatch.setattr(discovery, "interface_addresses", lambda: [("wlan0", WIFI)])
     monkeypatch.setattr(discovery, "default_route_interface", lambda *a: "wlan0")
     for value in ("auto", "192.168.100.239"):
-        env.write_text(f"KRAVEIN_LAN_HOST={value}\n")
+        env.write_text(f"KRAVEIL_LAN_HOST={value}\n")
         assert service.current_host() == WIFI
 
 
 def test_service_current_host_auto_without_network_says_so(tmp_path, monkeypatch):
     env = tmp_path / "web.env"
-    env.write_text("KRAVEIN_LAN_HOST=auto\n")
+    env.write_text("KRAVEIL_LAN_HOST=auto\n")
     monkeypatch.setattr(service, "web_env_path", lambda: env)
     monkeypatch.setattr(discovery, "interface_addresses", lambda: [])
     monkeypatch.setattr(discovery, "default_route_interface", lambda *a: None)
@@ -304,6 +304,6 @@ def test_service_current_host_auto_without_network_says_so(tmp_path, monkeypatch
 
 def test_installer_and_unit_use_auto():
     root = config.BASE_DIR
-    assert "KRAVEIN_LAN_HOST=auto" in (root / "install-linux.sh").read_text()
-    unit = (root / "systemd" / "kravein-web.service").read_text()
-    assert "--follow" in unit and "${KRAVEIN_LAN_HOST}" in unit
+    assert "KRAVEIL_LAN_HOST=auto" in (root / "install-linux.sh").read_text()
+    unit = (root / "systemd" / "kraveil-web.service").read_text()
+    assert "--follow" in unit and "${KRAVEIL_LAN_HOST}" in unit

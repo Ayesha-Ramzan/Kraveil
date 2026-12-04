@@ -14,7 +14,7 @@ scrolled. For each route it requires:
 
     PYTHONPATH=. .venv/bin/python web/scripts/check_phone_layout.py [width] [height]
 
-Needs `kravein serve` running. Exits non-zero on any failure.
+Needs `kraveil serve` running. Exits non-zero on any failure.
 """
 
 from __future__ import annotations
@@ -22,8 +22,8 @@ from __future__ import annotations
 import sys
 import time
 
-from kravein import webauth
-from kravein.platform import browser
+from kraveil import webauth
+from kraveil.platform import browser
 
 ROUTES = (
     "", "windows", "apps", "files", "screen", "system", "control", "habits",
@@ -91,7 +91,7 @@ PROBE = """
 def main(width: int = 390, height: int = 844) -> int:
     token = webauth.read_token()
     if not token:
-        print("No web token — start `kravein serve` first.", file=sys.stderr)
+        print("No web token — start `kraveil serve` first.", file=sys.stderr)
         return 2
     phone = width < 640
 

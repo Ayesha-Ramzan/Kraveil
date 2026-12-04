@@ -1,7 +1,7 @@
 /**
  * Where the API lives and how we authenticate to it.
  *
- * `kravein serve` opens the browser at `/?token=…`. We stash that token in
+ * `kraveil serve` opens the browser at `/?token=…`. We stash that token in
  * sessionStorage and strip it from the address bar, so it does not sit in the
  * URL to be shoulder-surfed, copied into a bug report, or leaked through a
  * Referer header. sessionStorage rather than localStorage: the token rotates
@@ -11,7 +11,7 @@
 
 import { extractAsk } from "./ask.ts";
 
-const TOKEN_KEY = "kravein.token";
+const TOKEN_KEY = "kraveil.token";
 
 /**
  * In `npm run dev` the page is served by Next on :3000 while the API is on

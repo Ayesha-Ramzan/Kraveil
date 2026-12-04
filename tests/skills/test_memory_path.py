@@ -6,8 +6,8 @@ The in-repo `memory/long_term.json` fallback came from the Windows tree
 
 import json
 
-from kravein import config
-from kravein.skills import memory
+from kraveil import config
+from kraveil.skills import memory
 
 
 def test_missing_memory_file_is_empty_even_if_repo_legacy_exists(tmp_path, monkeypatch):

@@ -17,7 +17,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from kravein.platform import apps, desktop, detect, screen, shell  # noqa: E402
+from kraveil.platform import apps, desktop, detect, screen, shell  # noqa: E402
 
 FIXTURES = Path(__file__).parent / "fixtures" / "niri"
 
@@ -281,7 +281,7 @@ def test_next_previous_workspace_are_vertical_actions(niri):
 
 
 def test_switch_workspace_skill_reports_what_happened(niri, monkeypatch):
-    from kravein.skills import windows
+    from kraveil.skills import windows
     backend, fake = niri
     _real_ids(fake)
     monkeypatch.setattr(desktop, "_backend", backend)

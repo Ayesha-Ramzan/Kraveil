@@ -15,8 +15,8 @@ import time
 
 import pytest
 
-from kravein import events, phone, webauth
-from kravein.safety import Danger
+from kraveil import events, phone, webauth
+from kraveil.safety import Danger
 
 TOKEN = "test-token-relay"
 HOST = {"Host": "127.0.0.1:8787"}
@@ -39,7 +39,7 @@ def isolated(tmp_path, monkeypatch):
 def client():
     from fastapi.testclient import TestClient
 
-    from kravein.server import create_app
+    from kraveil.server import create_app
 
     return TestClient(create_app(TOKEN), base_url="http://127.0.0.1:8787")
 
@@ -281,7 +281,7 @@ def test_late_phone_gets_the_open_confirmation(client, loop):
 
 
 def test_setting_off_sends_nothing(client, loop, monkeypatch):
-    from kravein import config
+    from kraveil import config
 
     real = config.get
     monkeypatch.setattr(

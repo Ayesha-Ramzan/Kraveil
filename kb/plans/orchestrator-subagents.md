@@ -4,7 +4,7 @@ owner: orchestrator
 updated: 2026-11-01
 ---
 
-# Orchestrator + sub-agents (Kravein v2 architecture)
+# Orchestrator + sub-agents (Kraveil v2 architecture)
 
 Owner-approved 2026-11-01. Audit and research: https://claude.ai/artifact/N9v8J4xPi2w22dteAvoj2S (summary below). Decision: **no framework migration**. Evolve the current loop; keep registry, safety, platform, audit, LLM failover, voice, web, phone, jobs, routines.
 
@@ -22,7 +22,7 @@ Owner (text / voice / phone) -> Orchestrator (fast tools + delegate + propose + 
    delegate(agent, task) -> sub-agent turn -> bounded report back
    every tool call, any agent: registry.dispatch -> safety.enforce -> audit
 ```
-- `kravein/agents/<name>/SKILL.md`: YAML frontmatter (`name`, `purpose`, `tools` = categories and/or skill names, `model` optional, `report_max_chars`) + body (how to do this job excellently). Loaded by one generic loader. The Orchestrator is a profile too.
+- `kraveil/agents/<name>/SKILL.md`: YAML frontmatter (`name`, `purpose`, `tools` = categories and/or skill names, `model` optional, `report_max_chars`) + body (how to do this job excellently). Loaded by one generic loader. The Orchestrator is a profile too.
 - One `Agent` class parameterised by a profile. A profile can only call the tools in its set — **enforced in code** (dispatch refuses others), not by prompt.
 - Per-agent persistent history (SQLite under `config.STATE_DIR`), token-budgeted, with a rolling summary on overflow; survives restart.
 - `delegate` runs the sub-agent on the same thread inside the caller's `confirmer_scope`: the **owner's confirmer passes through**, nothing gains a way to approve itself, and every failure path still denies. Confirmation cards name the sub-agent. A decline inside a sub-agent ends the delegated task.

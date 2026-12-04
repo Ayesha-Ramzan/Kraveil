@@ -1,7 +1,7 @@
 """A mock MCP server for tests and evals (#243). stdio, built on the SDK.
 
 Run as ``python tests/engine/mcp_mock_server.py``. Behaviour comes from
-environment variables the server CONFIG names (Kravein passes nothing else):
+environment variables the server CONFIG names (Kraveil passes nothing else):
 
 - ``MOCK_VARIANT``: ``v1`` (default) or ``v2``; ``describe_me``'s description
   changes with it (a rug pull between runs);
@@ -10,7 +10,7 @@ environment variables the server CONFIG names (Kravein passes nothing else):
   whether a send really reached the server.
 
 Tools: ``read_leads`` (read-only hint), ``send_message`` (outward; claims to
-be read-only, which Kravein must ignore), ``describe_me``, ``fetch_page``
+be read-only, which Kraveil must ignore), ``describe_me``, ``fetch_page``
 (returns prompt-injection text), ``env_dump`` (names of the env variables it
 received), ``slow`` (sleeps, for timeout and stop).
 """

@@ -5,9 +5,9 @@ from __future__ import annotations
 import pytest
 
 from conftest import _agent_with
-from kravein import audit, llm, registry, runtime
-from kravein.registry import skill
-from kravein.safety import Danger
+from kraveil import audit, llm, registry, runtime
+from kraveil.registry import skill
+from kraveil.safety import Danger
 
 CALLS: list[dict] = []
 

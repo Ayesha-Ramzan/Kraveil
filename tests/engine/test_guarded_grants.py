@@ -12,9 +12,9 @@ from pathlib import Path
 
 import pytest
 
-from kravein import audit, config, registry, safety
-from kravein.registry import skill
-from kravein.safety import AlwaysAllow, Danger, TurnMemory, Verdict, confirmer_scope
+from kraveil import audit, config, registry, safety
+from kraveil.registry import skill
+from kraveil.safety import AlwaysAllow, Danger, TurnMemory, Verdict, confirmer_scope
 
 RAN: list[tuple[str, dict]] = []
 
@@ -436,7 +436,7 @@ def test_unenforced_guarded_skill_trips_the_wire(events):
 
 def test_agent_marks_tainting_results_and_reseeds_the_next_turn(monkeypatch):
     from conftest import _agent_with
-    from kravein.llm import Reply, ToolCall
+    from kraveil.llm import Reply, ToolCall
 
     agent, _ = _agent_with([
         Reply(tool_calls=[ToolCall("zz_page", {"url": "u"}, "c1")]), Reply(text="read it"),
@@ -458,7 +458,7 @@ def test_agent_marks_tainting_results_and_reseeds_the_next_turn(monkeypatch):
 
 
 def test_a_folded_summary_keeps_the_taint(monkeypatch):
-    from kravein import agent as agent_mod
+    from kraveil import agent as agent_mod
     from conftest import _agent_with
 
     agent, _ = _agent_with([])
@@ -476,7 +476,7 @@ def test_a_folded_summary_keeps_the_taint(monkeypatch):
 
 def test_grant_owner_for_live_child_and_job_runs(monkeypatch):
     from conftest import _agent_with
-    from kravein.llm import Reply
+    from kraveil.llm import Reply
 
     seen = []
     for attrs in ({"principal": "p1"}, {"run_principal": "p1"}, {"grant_principal": "p1"}):
@@ -490,7 +490,7 @@ def test_grant_owner_for_live_child_and_job_runs(monkeypatch):
 
 
 def test_jobs_carry_the_creators_owner_and_taint(monkeypatch):
-    from kravein import jobs
+    from kraveil import jobs
 
     memory = TurnMemory()
     memory.taint.add("tool:zz_page")
@@ -506,18 +506,18 @@ def test_jobs_carry_the_creators_owner_and_taint(monkeypatch):
 
         def ask(self, prompt, stop=None, **kw):     # the Runtime passes the stop flag (#247)
             captured.update(principal=self.grant_principal, taint=set(self.initial_taint))
-            from kravein.agent import Turn
+            from kraveil.agent import Turn
             return Turn(reply="done")
 
-    import kravein.agent as agent_mod
+    import kraveil.agent as agent_mod
     monkeypatch.setattr(agent_mod, "Agent", FakeAgent)
     jobs.run_job(job)
     assert captured == {"principal": "p1", "taint": {"tool:zz_page"}}
 
 
 def test_task_reports_carry_taint_into_the_parent(monkeypatch):
-    from kravein import agent as agent_mod
-    from kravein.agents import tasks
+    from kraveil import agent as agent_mod
+    from kraveil.agents import tasks
 
     row = {"id": "t1a2b3", "report": "r", "summary": "s",
            "tainted": json.dumps(["tool:zz_page", "task:t1a2b3"])}
@@ -543,7 +543,7 @@ def test_blocking_delegate_shares_taint_with_the_parent():
 # -- self-review findings (#237) ----------------------------------------------------------
 
 def test_editing_a_job_in_a_tainted_run_taints_it():
-    from kravein import jobs
+    from kraveil import jobs
 
     with confirmer_scope(None, TurnMemory(), principal="p1"):
         job = jobs.add(prompt="water the plants", cron="0 9 * * *", kind="agent")

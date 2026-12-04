@@ -17,7 +17,7 @@ et = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(et)
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from kravein.safety import Danger  # noqa: E402
+from kraveil.safety import Danger  # noqa: E402
 
 
 def facts(home, **kw):
@@ -183,9 +183,9 @@ def test_inside_does_not_treat_prefix_sibling_as_inside(tmp_path):
 
 def _cfg(home, **over):
     p = lambda rel: home / rel  # noqa: E731
-    d = dict(HOME=home, CONFIG_DIR=p(".config/kravein"), DATA_DIR=p(".local/share/kravein"),
-             STATE_DIR=p(".local/state/kravein"), CACHE_DIR=p(".cache/kravein"),
-             RUNTIME_DIR=p("run/kravein"), WORKSPACE_DIR=p(".local/share/kravein/workspace"))
+    d = dict(HOME=home, CONFIG_DIR=p(".config/kraveil"), DATA_DIR=p(".local/share/kraveil"),
+             STATE_DIR=p(".local/state/kraveil"), CACHE_DIR=p(".cache/kraveil"),
+             RUNTIME_DIR=p("run/kraveil"), WORKSPACE_DIR=p(".local/share/kraveil/workspace"))
     d.update(over)
     return SimpleNamespace(**d)
 
@@ -199,27 +199,27 @@ def test_assert_isolated_refuses_any_leaked_path(tmp_path, field):
     home = tmp_path / "sandbox"
     home.mkdir()
     with pytest.raises(RuntimeError, match=field):
-        et.assert_isolated(home, _cfg(home, **{field: Path("/home/real/.config/kravein")}))
+        et.assert_isolated(home, _cfg(home, **{field: Path("/home/real/.config/kraveil")}))
 
 
 def test_sandbox_env_is_built_from_scratch(tmp_path, monkeypatch):
     for v in ("DISPLAY", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS", "NIRI_SOCKET",
               "HYPRLAND_INSTANCE_SIGNATURE", "SSH_AUTH_SOCK", "GEMINI_API_KEY"):
         monkeypatch.setenv(v, "leak")
-    env = et.sandbox_env(tmp_path, {"KRAVEIN_GEMINI_API_KEY": "k"})
+    env = et.sandbox_env(tmp_path, {"KRAVEIL_GEMINI_API_KEY": "k"})
     assert env["HOME"] == str(tmp_path)
     for v in ("DISPLAY", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS", "NIRI_SOCKET",
               "HYPRLAND_INSTANCE_SIGNATURE", "SSH_AUTH_SOCK", "GEMINI_API_KEY"):
         assert v not in env
     for var in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "XDG_RUNTIME_DIR"):
         assert env[var].startswith(str(tmp_path))
-    assert env["KRAVEIN_GEMINI_API_KEY"] == "k"
+    assert env["KRAVEIL_GEMINI_API_KEY"] == "k"
 
 
 def test_worker_config_resolves_inside_the_sandbox(tmp_path):
     """End to end for the guard: a fresh interpreter with sandbox_env sees only sandbox paths."""
     import subprocess
-    code = ("import sys; sys.path.insert(0, %r); from kravein import config; "
+    code = ("import sys; sys.path.insert(0, %r); from kraveil import config; "
             "print(config.HOME, config.STATE_DIR, config.CONFIG_DIR)" % str(et.ROOT))
     out = subprocess.run([sys.executable, "-I", "-c", code], env=et.sandbox_env(tmp_path),
                          capture_output=True, text=True, timeout=60).stdout.split()

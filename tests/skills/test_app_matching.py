@@ -9,7 +9,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from kravein.platform import apps  # noqa: E402
+from kraveil.platform import apps  # noqa: E402
 
 
 def _write(d: Path, fname: str, name: str, exe: str) -> None:

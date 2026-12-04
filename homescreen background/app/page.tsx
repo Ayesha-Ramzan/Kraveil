@@ -1,5 +1,5 @@
-import KraveinOrb from "@/components/KraveinOrb";
+import KraveilOrb from "@/components/KraveilOrb";
 
 export default function Home() {
-  return <KraveinOrb />;
+  return <KraveilOrb />;
 }

@@ -14,8 +14,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from kravein import llm, registry, safety  # noqa: E402,F401
-from kravein.safety import Danger  # noqa: E402,F401
+from kraveil import llm, registry, safety  # noqa: E402,F401
+from kraveil.safety import Danger  # noqa: E402,F401
 from conftest import _at, _morning, _states, habits  # noqa: E402,F401
 
 
@@ -24,7 +24,7 @@ from conftest import _at, _morning, _states, habits  # noqa: E402,F401
 
 def test_whatsapp_is_additive_never_the_only_channel(monkeypatch):
     """A reminder must not be lost because the optional half of it failed."""
-    from kravein import delivery
+    from kraveil import delivery
 
     shown: list[str] = []
     monkeypatch.setattr(delivery, "send_notification",
@@ -43,7 +43,7 @@ def test_whatsapp_is_additive_never_the_only_channel(monkeypatch):
 
 def test_a_failure_notice_is_not_escalated(monkeypatch):
     """One problem must not become three interruptions."""
-    from kravein import delivery
+    from kraveil import delivery
 
     spoken: list[str] = []
     sent: list[str] = []
@@ -58,7 +58,7 @@ def test_a_failure_notice_is_not_escalated(monkeypatch):
 
 def test_the_whatsapp_client_degrades_when_the_service_is_absent(tmp_path, monkeypatch):
     """A missing socket is the normal case, not an error."""
-    from kravein.platform import whatsapp
+    from kraveil.platform import whatsapp
 
     monkeypatch.setattr(whatsapp, "SOCKET", tmp_path / "nothing.sock")
     assert whatsapp.available() is False
@@ -77,7 +77,7 @@ def test_the_socket_client_never_loads_neonize(tmp_path):
     out = subprocess.run(
         [sys.executable, "-c",
          "import sys\n"
-         "from kravein.platform import whatsapp\n"
+         "from kraveil.platform import whatsapp\n"
          "whatsapp.state(); whatsapp.send('x')\n"
          "print('NEONIZE:' + ('yes' if 'neonize' in sys.modules else 'no'))\n"],
         capture_output=True, text=True, timeout=60,
@@ -86,7 +86,7 @@ def test_the_socket_client_never_loads_neonize(tmp_path):
 
 
 def test_the_escalation_ladder_climbs_one_rung_at_a_time():
-    from kravein import delivery
+    from kraveil import delivery
 
     assert delivery.escalation(1, escalate=False) == (delivery.NOTIFY,)
     assert delivery.escalation(9, escalate=False) == (delivery.NOTIFY,)
@@ -101,7 +101,7 @@ def test_the_escalation_ladder_climbs_one_rung_at_a_time():
 
 def test_the_pairing_code_encodes_to_a_square_grid():
     """The panel draws what this returns; an empty grid renders nothing."""
-    from kravein.platform import whatsapp
+    from kraveil.platform import whatsapp
 
     rows = whatsapp.qr_modules("2@abcdef==,ghijkl==,mnopqr==")
     assert rows and len(rows) == len(rows[0])
@@ -141,7 +141,7 @@ def test_the_pairing_qr_is_rendered_dark_on_light():
     would scan it. It looked right on a light terminal — the worst way for this
     to fail — so the polarity is asserted here rather than eyeballed.
     """
-    from kravein import cli
+    from kraveil import cli
 
     code = "https://wa.me/settings/linked_devices#2@abc,def,ghi,jkl,5"
     matrix = cli.qr_matrix(code)
@@ -164,7 +164,7 @@ def test_the_pairing_qr_is_rendered_dark_on_light():
 
 
 def test_the_qr_quiet_zone_is_four_modules():
-    from kravein import cli
+    from kraveil import cli
 
     matrix = cli.qr_matrix("https://wa.me/settings/linked_devices#2@a,b,c,d,5")
     # Count blank leading rows: must be at least the spec's four.
@@ -188,8 +188,8 @@ OWNER = "923001234567"
 @pytest.fixture
 def inbound(monkeypatch):
     """The inbound handler with a known owner and no real config on disk."""
-    from kravein import config as config_mod
-    from kravein import whatsapp_service as svc
+    from kraveil import config as config_mod
+    from kraveil import whatsapp_service as svc
 
     settings = {
         "whatsapp.owner_jid": OWNER,
@@ -295,7 +295,7 @@ def test_an_unrecognised_message_from_the_owner_is_still_silent(inbound):
 
 def test_dropped_messages_are_never_logged_with_their_contents(inbound, monkeypatch):
     """The audit trail must not become a log of other people's messages."""
-    from kravein import audit as audit_mod
+    from kraveil import audit as audit_mod
 
     records: list[dict] = []
     monkeypatch.setattr(audit_mod, "record",
@@ -317,7 +317,7 @@ def test_dropped_messages_are_never_logged_with_their_contents(inbound, monkeypa
 # --- dispatch into the state machine ---------------------------------------
 
 def test_a_whatsapp_done_confirms_the_open_step(habits, inbound, monkeypatch):
-    from kravein import whatsapp_service as svc
+    from kraveil import whatsapp_service as svc
 
     monkeypatch.setattr(svc, "_notify_ui", lambda *a, **k: None)
     rid = _morning(habits)
@@ -331,7 +331,7 @@ def test_a_whatsapp_done_confirms_the_open_step(habits, inbound, monkeypatch):
 
 def test_a_bare_done_with_two_steps_open_refuses_and_lists_them(habits, inbound, monkeypatch):
     """Never resolve an ambiguous target by taking the first match."""
-    from kravein import whatsapp_service as svc
+    from kraveil import whatsapp_service as svc
 
     monkeypatch.setattr(svc, "_notify_ui", lambda *a, **k: None)
     routine = habits.add_routine("Two", tz_name="UTC")
@@ -350,7 +350,7 @@ def test_a_bare_done_with_two_steps_open_refuses_and_lists_them(habits, inbound,
 
 def test_done_cannot_reach_a_locked_step(habits, inbound, monkeypatch):
     """The sequencing holds over WhatsApp exactly as it does everywhere else."""
-    from kravein import whatsapp_service as svc
+    from kraveil import whatsapp_service as svc
 
     monkeypatch.setattr(svc, "_notify_ui", lambda *a, **k: None)
     rid = _morning(habits)
@@ -362,7 +362,7 @@ def test_done_cannot_reach_a_locked_step(habits, inbound, monkeypatch):
 
 
 def test_status_and_pause_report_without_touching_the_model(habits, inbound):
-    from kravein import whatsapp_service as svc
+    from kraveil import whatsapp_service as svc
 
     rid = _morning(habits)
     habits.tick(_at(6, 7, 0))
@@ -377,7 +377,7 @@ def test_status_and_pause_report_without_touching_the_model(habits, inbound):
 
 def test_pause_can_be_undone_from_the_same_channel(habits, inbound):
     """A control that only goes one way strands you away from the machine."""
-    from kravein import whatsapp_service as svc
+    from kraveil import whatsapp_service as svc
 
     _morning(habits)
     habits.tick(_at(6, 7, 0))
@@ -399,12 +399,12 @@ def test_the_inbound_path_never_imports_the_agent_or_the_llm():
     out = subprocess.run(
         [sys.executable, "-c",
          "import sys\n"
-         "from kravein import whatsapp_service as svc\n"
+         "from kraveil import whatsapp_service as svc\n"
          "svc.parse_command('done s2')\n"
          "svc.handle_inbound(sender='1', text='done', is_from_me=False,\n"
          "                   is_group=False, timestamp=0, now=0, allow='1')\n"
          "bad = sorted(m for m in sys.modules if m.startswith(("
-         "'kravein.agent','kravein.llm','kravein.registry','neonize')))\n"
+         "'kraveil.agent','kraveil.llm','kraveil.registry','neonize')))\n"
          "print('BAD:' + ','.join(bad))\n"],
         capture_output=True, text=True, timeout=60,
     ).stdout

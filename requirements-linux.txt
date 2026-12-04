@@ -1,4 +1,4 @@
-# Kravein — Linux dependencies.
+# Kraveil — Linux dependencies.
 #
 # The Windows-only packages from the original requirements.txt are gone; see
 # the table below for what replaced each one. Everything that replaced them
@@ -74,7 +74,7 @@ croniter>=2.0
 # Go shared library (~8 MB) and is tagged py310-none-manylinux, not a CPython
 # ABI tag, so it installs on 3.14 despite the Go runtime inside it.
 #
-# Only `kravein.whatsapp_service` imports it, and that process is the only one
+# Only `kraveil.whatsapp_service` imports it, and that process is the only one
 # that may: connect() blocks its thread for the whole session, so nothing on
 # the minutely tick path can be allowed to touch it.
 neonize>=0.4.3
@@ -83,12 +83,12 @@ neonize>=0.4.3
 # Implements the freedesktop trash spec, so deletes are recoverable.
 send2trash>=1.8
 
-# --- Web UI (`kravein serve`) --------------------------------------------
-# Also covers the legacy kravein_connect gateway, which was never ported.
+# --- Web UI (`kraveil serve`) --------------------------------------------
+# Also covers the legacy kraveil_connect gateway, which was never ported.
 fastapi>=0.110
 uvicorn[standard]>=0.27
 cryptography>=42.0
-# mDNS (`_kravein._tcp`) so a phone finds the server after the laptop changes
+# mDNS (`_kraveil._tcp`) so a phone finds the server after the laptop changes
 # network. Pure Python, LGPL-2.1, the mDNS engine of Home Assistant; the
 # server runs without it (discovery just stays off).
 zeroconf>=0.132
@@ -108,7 +108,7 @@ pytest-asyncio>=1.0
 sounddevice>=0.4
 
 # --- Browser automation -------------------------------------------------
-# Drives Chrome in Kravein's own profile (~/.local/share/kravein/
+# Drives Chrome in Kraveil's own profile (~/.local/share/kraveil/
 # chrome-profile), never the browser you are using. Uses the system Chrome via
 # channel="chrome", so no bundled browser download is needed.
 playwright>=1.40

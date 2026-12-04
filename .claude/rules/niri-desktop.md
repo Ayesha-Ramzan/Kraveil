@@ -1,9 +1,9 @@
 ---
 paths:
-  - "kravein/platform/**"
-  - "kravein/skills/windows.py"
-  - "kravein/skills/apps.py"
-  - "kravein/skills/interact.py"
+  - "kraveil/platform/**"
+  - "kraveil/skills/windows.py"
+  - "kraveil/skills/apps.py"
+  - "kraveil/skills/interact.py"
   - "install-linux.sh"
 ---
 
@@ -25,7 +25,7 @@ Owner rule 2026-11-02: the second laptop runs **niri 26.04 with the Noctalia she
 3. If the change touches the shell UI (panels, notifications, the launcher), learn how Noctalia does it first. Never assume Caelestia's behaviour.
 
 **Hard limits on that machine:**
-- niri and Noctalia **config is read-only**: never edit `~/.config/niri/`, the Noctalia config, or any shell/compositor setting. Kravein adapts to the desktop, never the other way round.
+- niri and Noctalia **config is read-only**: never edit `~/.config/niri/`, the Noctalia config, or any shell/compositor setting. Kraveil adapts to the desktop, never the other way round.
 - Only `/home/kravein/Projects/desktop/kravein` is writable.
 - No sudo, no package installs.
 - Never kill or restart niri, Noctalia or the owner's apps.

@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import pytest
 
-from kravein import agent as agent_mod
-from kravein import config, llm
+from kraveil import agent as agent_mod
+from kraveil import config, llm
 from conftest import _agent_with
 
 

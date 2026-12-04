@@ -16,7 +16,7 @@ description: Stop work and report a blocker — needing a file you do not own, o
    - **Blocked by:** file(s) / PR #n / interface / doc section / decision
    - **Owner of the blocking item:** agent or orchestrator
    - **What I need:** the exact change or answer
-   - **Proposed resolution:** your recommendation (e.g. "orchestrator grants kravein/registry.py for this task", "wait for PR #14")
+   - **Proposed resolution:** your recommendation (e.g. "orchestrator grants kraveil/registry.py for this task", "wait for PR #14")
    - **Can I continue meanwhile?** yes (what part) / no
    - **Guard friction only:** the exact blocked command or file path, the block message, and why the work is correct and in scope. Title: `guard friction(<you>): <short>`.
 3. **Notify.** `SendMessage` to `orchestrator`: `BLOCKED: <issue link> — <one line>`.

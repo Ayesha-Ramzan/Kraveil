@@ -14,8 +14,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from kravein import llm, registry, safety  # noqa: E402,F401
-from kravein.safety import Danger  # noqa: E402,F401
+from kraveil import llm, registry, safety  # noqa: E402,F401
+from kraveil.safety import Danger  # noqa: E402,F401
 from conftest import _FakeBackend, _FakeWindow, fake_desktop  # noqa: E402,F401
 
 
@@ -24,7 +24,7 @@ from conftest import _FakeBackend, _FakeWindow, fake_desktop  # noqa: E402,F401
 #
 # Reported: asked to close the `foot` terminal on workspace 4, having walked
 # back to workspace 1 by hand. Approving closed the terminal on workspace 2 —
-# the one running the Kravein server.
+# the one running the Kraveil server.
 #
 # `close_window(query='foot')` resolved through find_windows, which returns
 # EVERY match, and then took matches[0]. Three foot terminals were open. The
@@ -33,7 +33,7 @@ from conftest import _FakeBackend, _FakeWindow, fake_desktop  # noqa: E402,F401
 
 
 def test_resolve_refuses_an_ambiguous_query(fake_desktop):
-    from kravein.skills import windows as win
+    from kraveil.skills import windows as win
 
     fake_desktop(_FakeBackend([
         _FakeWindow("a", "foot", 2, title="server"),
@@ -51,7 +51,7 @@ def test_resolve_refuses_an_ambiguous_query(fake_desktop):
 
 
 def test_resolve_scopes_by_workspace(fake_desktop):
-    from kravein.skills import windows as win
+    from kraveil.skills import windows as win
 
     fake_desktop(_FakeBackend([
         _FakeWindow("a", "foot", 2), _FakeWindow("b", "foot", 4),
@@ -61,7 +61,7 @@ def test_resolve_scopes_by_workspace(fake_desktop):
 
 def test_close_window_will_not_guess_between_candidates(fake_desktop):
     """The exact call that destroyed the wrong terminal."""
-    from kravein.skills import windows as win
+    from kraveil.skills import windows as win
 
     backend = fake_desktop(_FakeBackend([
         _FakeWindow("server", "foot", 2), _FakeWindow("target", "foot", 4),
@@ -77,7 +77,7 @@ def test_close_window_will_not_guess_between_candidates(fake_desktop):
 
 def test_close_window_confirmation_names_the_workspace(fake_desktop):
     """A confirmation that cannot be reviewed is theatre."""
-    from kravein.skills import windows as win
+    from kraveil.skills import windows as win
 
     fake_desktop(_FakeBackend([
         _FakeWindow("a", "foot", 2), _FakeWindow("b", "foot", 4, pid=777, title="spare"),
@@ -92,8 +92,8 @@ def test_close_window_confirmation_names_the_workspace(fake_desktop):
     assert "workspace 4" in detail and "777" in detail
 
 
-def test_close_window_refuses_kraveins_own_window(fake_desktop, monkeypatch):
-    from kravein.skills import windows as win
+def test_close_window_refuses_kraveils_own_window(fake_desktop, monkeypatch):
+    from kraveil.skills import windows as win
 
     monkeypatch.setattr(win, "_own_pids", lambda: {4242})
     backend = fake_desktop(_FakeBackend([_FakeWindow("mine", "foot", 2, pid=4242)]))
@@ -105,7 +105,7 @@ def test_close_window_refuses_kraveins_own_window(fake_desktop, monkeypatch):
 
 def test_close_window_rechecks_the_target_before_acting(fake_desktop):
     """Resolution, confirmation and action are three separate moments."""
-    from kravein.skills import windows as win
+    from kraveil.skills import windows as win
 
     backend = fake_desktop(_FakeBackend([_FakeWindow("a", "foot", 4)]))
 
@@ -122,7 +122,7 @@ def test_close_window_rechecks_the_target_before_acting(fake_desktop):
 
 def test_close_window_puts_the_user_back_where_they_were(fake_desktop):
     """Acting has to focus the target; the user should not be left there."""
-    from kravein.skills import windows as win
+    from kraveil.skills import windows as win
 
     here = _FakeWindow("here", "chrome", 1)
     target = _FakeWindow("target", "foot", 4)
@@ -150,10 +150,10 @@ def test_close_window_puts_the_user_back_where_they_were(fake_desktop):
     assert switched == ["1"], f"did not restore the origin workspace: {switched}"
 
 
-def test_killing_the_terminal_running_kravein_is_blocked():
+def test_killing_the_terminal_running_kraveil_is_blocked():
     """A4-1: check_process only ever guarded os.getpid().
 
-    The parent terminal running `kravein serve` was fair game, and killing it
+    The parent terminal running `kraveil serve` was fair game, and killing it
     kills the assistant — the window bug one layer down.
     """
     import psutil
@@ -163,7 +163,7 @@ def test_killing_the_terminal_running_kravein_is_blocked():
         pytest.skip("no parent process to test against")
 
     verdict = safety.check_process("foot", pid=parent.pid)
-    assert verdict.blocked, "killing the terminal running Kravein was allowed"
+    assert verdict.blocked, "killing the terminal running Kraveil was allowed"
     assert "running it" in verdict.block_reason or "assistant" in verdict.block_reason
 
 
@@ -175,9 +175,9 @@ def test_own_pids_covers_the_ancestor_chain():
     assert len(pids) > 1, "only the process itself — ancestors are unprotected"
 
 
-def test_close_app_excludes_kraveins_own_window(monkeypatch):
+def test_close_app_excludes_kraveils_own_window(monkeypatch):
     """A1-2: close_app closed every match everywhere, with no self-protection."""
-    from kravein.skills import apps as apps_mod
+    from kraveil.skills import apps as apps_mod
 
     windows = [
         _FakeWindow("mine", "foot", 3, pid=4242, title="claude"),
@@ -197,7 +197,7 @@ def test_close_app_excludes_kraveins_own_window(monkeypatch):
 
 
 def test_close_app_scopes_by_workspace(monkeypatch):
-    from kravein.skills import apps as apps_mod
+    from kraveil.skills import apps as apps_mod
 
     windows = [
         _FakeWindow("a", "foot", 2, pid=1), _FakeWindow("b", "foot", 4, pid=2),

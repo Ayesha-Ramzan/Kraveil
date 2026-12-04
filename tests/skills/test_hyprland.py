@@ -14,8 +14,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from kravein import llm, registry, safety  # noqa: E402,F401
-from kravein.safety import Danger  # noqa: E402,F401
+from kraveil import llm, registry, safety  # noqa: E402,F401
+from kraveil.safety import Danger  # noqa: E402,F401
 
 
 # Hyprland dispatcher (0.56 Lua rewrite)
@@ -23,24 +23,24 @@ from kravein.safety import Danger  # noqa: E402,F401
 
 def _hypr(monkeypatch, *, lua=True):
     """A Hyprland backend with the dialect pinned and calls recorded."""
-    from kravein.platform import desktop
+    from kraveil.platform import desktop
 
     backend = desktop.HyprlandBackend()
     backend._lua = lua
     calls: list[list[str]] = []
 
     def fake_run(args, **kwargs):
-        from kravein.platform import shell
+        from kraveil.platform import shell
 
         calls.append(list(args))
         return shell.Result(list(args), 0, "ok", "")
 
-    monkeypatch.setattr("kravein.platform.shell.run", fake_run)
+    monkeypatch.setattr("kraveil.platform.shell.run", fake_run)
     return backend, calls
 
 
 def _window(addr="0xABC"):
-    from kravein.platform import desktop
+    from kraveil.platform import desktop
 
     return desktop.Window(
         id=addr, title="t", app="a", pid=1, workspace="1", focused=False
@@ -48,7 +48,7 @@ def _window(addr="0xABC"):
 
 
 def test_hyprland_lua_escaping_blocks_injection():
-    from kravein.platform.desktop import _lua_string, _lua_value
+    from kraveil.platform.desktop import _lua_string, _lua_value
 
     # Window titles and user commands reach hyprctl eval as Lua source.
     assert _lua_string('a"b') == '"a\\"b"'
@@ -67,7 +67,7 @@ def test_hyprland_close_focuses_before_acting(monkeypatch):
     any address argument, so close must focus the target first and confirm the
     focus landed. Passing an address alone destroys whatever is focused.
     """
-    from kravein.platform import desktop
+    from kraveil.platform import desktop
 
     backend, calls = _hypr(monkeypatch)
     target = _window("0xDEAD")
@@ -88,7 +88,7 @@ def test_hyprland_close_focuses_before_acting(monkeypatch):
 
 def test_hyprland_close_aborts_if_focus_does_not_land(monkeypatch):
     """If focus fails, closing would destroy the wrong window — so refuse."""
-    from kravein.platform import desktop
+    from kraveil.platform import desktop
 
     backend, calls = _hypr(monkeypatch)
     # activewindow never becomes the target.
@@ -125,31 +125,31 @@ def test_hyprland_workspace_switch_uses_focus_table(monkeypatch):
 
 def test_hyprland_rejects_warnings_as_failure(monkeypatch):
     """'window not found' comes back as a warning, not a non-zero exit."""
-    from kravein.platform import desktop, shell
+    from kraveil.platform import desktop, shell
 
     backend = desktop.HyprlandBackend()
     backend._lua = True
     monkeypatch.setattr(
-        "kravein.platform.shell.run",
+        "kraveil.platform.shell.run",
         lambda args, **k: shell.Result(list(args), 0, "warning: window not found", ""),
     )
     assert backend._eval("return 1") is False
 
 
 def test_hyprland_accepts_plain_ok(monkeypatch):
-    from kravein.platform import desktop, shell
+    from kraveil.platform import desktop, shell
 
     backend = desktop.HyprlandBackend()
     backend._lua = True
     monkeypatch.setattr(
-        "kravein.platform.shell.run",
+        "kraveil.platform.shell.run",
         lambda args, **k: shell.Result(list(args), 0, "ok", ""),
     )
     assert backend._eval("return 1") is True
 
 
 def test_hyprland_lua_detection_is_cached(monkeypatch):
-    from kravein.platform import desktop, shell
+    from kraveil.platform import desktop, shell
 
     backend = desktop.HyprlandBackend()
     probes = []
@@ -158,14 +158,14 @@ def test_hyprland_lua_detection_is_cached(monkeypatch):
         probes.append(list(args))
         return shell.Result(list(args), 0, "ok", "")
 
-    monkeypatch.setattr("kravein.platform.shell.run", fake_run)
+    monkeypatch.setattr("kraveil.platform.shell.run", fake_run)
     assert backend.uses_lua() is True
     assert backend.uses_lua() is True
     assert len(probes) == 1, "dialect must be probed only once"
 
 
 def test_every_backend_implements_kill():
-    from kravein.platform import desktop
+    from kraveil.platform import desktop
 
     for cls in (desktop.HyprlandBackend, desktop.SwayBackend,
                 desktop.X11Backend, desktop.NullBackend):
@@ -175,7 +175,7 @@ def test_every_backend_implements_kill():
 def test_move_to_workspace_accepts_a_target_window():
     import inspect
 
-    from kravein.platform import desktop
+    from kraveil.platform import desktop
 
     for cls in (desktop.HyprlandBackend, desktop.SwayBackend,
                 desktop.X11Backend, desktop.NullBackend):

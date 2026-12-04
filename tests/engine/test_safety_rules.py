@@ -15,8 +15,8 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
 
-from kravein import audit, config, events, safety  # noqa: E402
-from kravein.safety import Danger, Verdict, classify_command  # noqa: E402
+from kraveil import audit, config, events, safety  # noqa: E402
+from kraveil.safety import Danger, Verdict, classify_command  # noqa: E402
 
 LIVE = ["web", "web-panel", "voice", "voice-live", "cli", "cli-ask"]
 NOT_LIVE = ["daemon-run", "whatsapp", "cli-run", "local", "test", ""]
@@ -73,7 +73,7 @@ def test_pkill_signature_keeps_the_name(home):
 @pytest.mark.parametrize("command", [
     "pkill -f firefox", "pkill -u root x1", "pkill", "pkill a b", "pkill 'fire*'", "pkill x",
     "pkill hyprland", "pkill niri", "pkill systemd", "pkill Xorg", "pkill sshd", "pkill bash",
-    "pkill python3", "pkill kravein-web", "kill 123", "pkill foo; ls", "pkill foo > out",
+    "pkill python3", "pkill kraveil-web", "kill 123", "pkill foo; ls", "pkill foo > out",
     "pkill foo | cat", "pkill -s 9 foo",
 ])
 def test_pkill_signature_refused(command, home):
@@ -371,7 +371,7 @@ def test_no_skill_touches_the_rules():
     )
     offenders = [
         str(p.relative_to(ROOT))
-        for p in (ROOT / "kravein" / "skills").rglob("*.py")
+        for p in (ROOT / "kraveil" / "skills").rglob("*.py")
         if pattern.search(p.read_text())
     ]
     assert offenders == []
@@ -501,8 +501,8 @@ HEAD = {"Authorization": f"Bearer {TOKEN}"}
 def client():
     from fastapi.testclient import TestClient
 
-    from kravein import webauth
-    from kravein.server import create_app
+    from kraveil import webauth
+    from kraveil.server import create_app
 
     webauth.clear_lan_hosts()
     return TestClient(create_app(TOKEN), base_url="http://127.0.0.1:8787")
@@ -542,7 +542,7 @@ def test_there_is_no_endpoint_to_create_a_rule(client):
 
 @pytest.mark.parametrize("command", [
     "pkill nir", "pkill hypr", "pkill krav", "pkill pyth", "pkill syste", "pkill ssh",
-    "pkill ni", "pkill 'a+'", "pkill 'e.'", "pkill sh", "pkill kravein-web", "pkill python3.14",
+    "pkill ni", "pkill 'a+'", "pkill 'e.'", "pkill sh", "pkill kraveil-web", "pkill python3.14",
     "pkill uvicorn", "pkill xo", "pkill dbus",
 ])
 def test_pkill_substring_and_regex_forms_get_no_signature(command, home):
@@ -564,7 +564,7 @@ def test_failure_to_store_a_rule_does_not_undo_the_approval(home, monkeypatch, e
 
 
 def test_task_confirmer_passes_always_through(home):
-    from kravein.agents import tasks
+    from kraveil.agents import tasks
 
     class Host:
         def confirm(self, principal, action, detail, danger, task_id):

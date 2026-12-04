@@ -20,7 +20,7 @@
   }
  },
  {
-  "description": "Open a URL in Kravein's browser. This is a separate browser from your own, with its own profile and its own logins. Starting it the first time takes a few seconds.",
+  "description": "Open a URL in Kraveil's browser. This is a separate browser from your own, with its own profile and its own logins. Starting it the first time takes a few seconds.",
   "name": "browser_open",
   "parameters": {
    "properties": {
@@ -40,7 +40,7 @@
   }
  },
  {
-  "description": "Close Kravein's browser entirely. Your own browser is unaffected.",
+  "description": "Close Kraveil's browser entirely. Your own browser is unaffected.",
   "name": "browser_quit",
   "parameters": {
    "properties": {},
@@ -121,7 +121,7 @@
   }
  },
  {
-  "description": "Switch to, or close, a tab in Kravein's browser. Tab numbers come from browser_read with status=True.",
+  "description": "Switch to, or close, a tab in Kraveil's browser. Tab numbers come from browser_read with status=True.",
   "name": "browser_tab",
   "parameters": {
    "properties": {
@@ -543,7 +543,7 @@
   }
  },
  {
-  "description": "Remove a wrong or outdated name from the learned app list. Kravein remembers what each spoken app name opened after a verified launch. Use this when a remembered name opens the wrong thing: all names for that app are dropped and the next open searches the system again.",
+  "description": "Remove a wrong or outdated name from the learned app list. Kraveil remembers what each spoken app name opened after a verified launch. Use this when a remembered name opens the wrong thing: all names for that app are dropped and the next open searches the system again.",
   "name": "forget_app",
   "parameters": {
    "properties": {
@@ -568,7 +568,7 @@
   }
  },
  {
-  "description": "Slow, continuous, hands-free scrolling: start it, stop it, change its speed, or check it. Works on a page open in Kravein's browser, or on a native window such as the Spotify app or a document viewer. It keeps going until you say stop, it reaches the end, or the time limit runs out. Scrolling a native window parks the pointer over that window, because wheel events go wherever the pointer is. It stops by itself if you move the mouse or focus something else.",
+  "description": "Slow, continuous, hands-free scrolling: start it, stop it, change its speed, or check it. Works on a page open in Kraveil's browser, or on a native window such as the Spotify app or a document viewer. It keeps going until you say stop, it reaches the end, or the time limit runs out. Scrolling a native window parks the pointer over that window, because wheel events go wherever the pointer is. It stops by itself if you move the mouse or focus something else.",
   "name": "gentle_scroll",
   "parameters": {
    "properties": {
@@ -1370,7 +1370,7 @@
   }
  },
  {
-  "description": "Schedule something to happen later, once or on a repeating schedule. Fires even if Kravein is closed, because a systemd timer drives it.",
+  "description": "Schedule something to happen later, once or on a repeating schedule. Fires even if Kraveil is closed, because a systemd timer drives it.",
   "name": "schedule_job",
   "parameters": {
    "properties": {
@@ -1391,7 +1391,7 @@
      "type": "boolean"
     },
     "title": {
-     "description": "Heading on the notification. Default: 'Kravein'.",
+     "description": "Heading on the notification. Default: 'Kraveil'.",
      "type": "string"
     },
     "when": {

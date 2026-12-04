@@ -2,9 +2,9 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## The assistant is called Kravein
+## The assistant is called Kraveil
 
-The project is **Kravein** everywhere; old names, paths and fallbacks were removed in #127. Any other project name that appears in code or docs is a bug — replace it with `kravein`.
+The project is **Kraveil** everywhere; old names, paths and fallbacks were removed in #127. Any other project name that appears in code or docs is a bug — replace it with `kraveil`.
 
 ## How we work
 
@@ -48,9 +48,9 @@ unclear or wrong, use `/conflict-report` instead of guessing.
 
 | Tree | What |
 |---|---|
-| `kravein/` | The assistant (Linux). |
-| `web/` | The frontend (Next.js); built output lands in `kravein/web-dist/`. |
-| `android/` | Kravein Connect, the phone app (Kotlin). |
+| `kraveil/` | The assistant (Linux). |
+| `web/` | The frontend (Next.js); built output lands in `kraveil/web-dist/`. |
+| `android/` | Kraveil Connect, the phone app (Kotlin). |
 
 The original Windows build was deleted on 2026-10-29 (#127).
 
@@ -64,20 +64,20 @@ Everything runs from the venv; there is no global install.
 .venv/bin/python -m pytest tests/engine/test_safety.py::test_name -q   # single test
 python3 .claude/team/tests/test_team_engine.py   # team guards (122)
 .claude/team/bin/team status                 # agents, worktrees, guard blocks
-.venv/bin/python -m compileall -q kravein/   # fast syntax check
+.venv/bin/python -m compileall -q kraveil/   # fast syntax check
 
-.venv/bin/python -m kravein                  # interactive REPL
-.venv/bin/python -m kravein doctor           # environment + provider health
-.venv/bin/python -m kravein run <skill> k=v  # run one skill, no model involved
-.venv/bin/python -m kravein ask "..."        # one request
-.venv/bin/python -m kravein audit -n 30      # what the assistant actually did
-.venv/bin/python -m kravein voice test       # prove the whole voice chain
+.venv/bin/python -m kraveil                  # interactive REPL
+.venv/bin/python -m kraveil doctor           # environment + provider health
+.venv/bin/python -m kraveil run <skill> k=v  # run one skill, no model involved
+.venv/bin/python -m kraveil ask "..."        # one request
+.venv/bin/python -m kraveil audit -n 30      # what the assistant actually did
+.venv/bin/python -m kraveil voice test       # prove the whole voice chain
 .venv/bin/python tools/eval_models.py MODEL # score a model on this workload
 
-.venv/bin/python -m kravein serve            # web UI on 127.0.0.1:8787
+.venv/bin/python -m kraveil serve            # web UI on 127.0.0.1:8787
 .venv/bin/python -m pytest tests/test_web_transport.py -q   # transport suite (87 tests)
 cd web && npm run dev                       # frontend dev server on :3000 (talks to :8787)
-cd web && npm run build                     # static export -> kravein/web-dist/
+cd web && npm run build                     # static export -> kraveil/web-dist/
 ```
 
 
@@ -86,7 +86,7 @@ cd web && npm run build                     # static export -> kravein/web-dist/
 Request → `agent.Agent.ask()` → `llm.LLM.complete()` → model returns tool calls →
 `registry.dispatch()` → skill function → `safety.enforce()` → result fed back → repeat.
 
-**`registry.py` is the spine.** A skill is a plain function with `@skill(...)`. The decorator reads the signature, type hints and docstring `Args:` block to build the LLM tool schema — there is no hand-written tool list anywhere. Adding a capability means dropping a function into `kravein/skills/`; no core file changes. This replaced a 1,000-line `TOOL_DECLARATIONS` array plus an `if name == ...` chain in the old `main.py`.
+**`registry.py` is the spine.** A skill is a plain function with `@skill(...)`. The decorator reads the signature, type hints and docstring `Args:` block to build the LLM tool schema — there is no hand-written tool list anywhere. Adding a capability means dropping a function into `kraveil/skills/`; no core file changes. This replaced a 1,000-line `TOOL_DECLARATIONS` array plus an `if name == ...` chain in the old `main.py`.
 
 Parameters named `_source`, `_confirm`, `_context` are injected by the dispatcher and hidden from the model.
 
@@ -96,16 +96,16 @@ The confirmer is **thread-local** (`safety.confirmer_scope`). The REPL supplies 
 
 **`platform/` wraps every OS concern.** Skills never shell out directly. Each module picks a backend at runtime (`detect.py`), so the same skill works on Hyprland, Sway or X11. `platform/shell.py` is the only place subprocesses are spawned, which is what makes the audit trail complete.
 
-**`server.py` + `events.py` are the web transport.** `kravein serve` only. The agent loop is
+**`server.py` + `events.py` are the web transport.** `kraveil serve` only. The agent loop is
 blocking, so it runs on a worker thread; `events.Session` carries frames out to the websocket and
 confirmations back in. `safety.Confirmer` is a *blocking* call, so the worker parks on a
 `threading.Event` while the browser is asked — and every failure path (timeout, dropped socket,
 unknown id) resolves to **deny**. `webauth.py` gates access on a token plus Origin and Host
 checks; loopback binding alone is not a security boundary.
 
-**`audit.py`** appends JSONL to `~/.local/state/kravein/audit.jsonl` with key-like fields redacted. When debugging "why did it do that", read the audit log first — it records tool calls, arguments, results, confirmations and provider failovers.
+**`audit.py`** appends JSONL to `~/.local/state/kraveil/audit.jsonl` with key-like fields redacted. When debugging "why did it do that", read the audit log first — it records tool calls, arguments, results, confirmations and provider failovers.
 
-Config is XDG (`~/.config/kravein/settings.json`), not repo-local. `config.py` still reads the old `config/*.json` as a fallback.
+Config is XDG (`~/.config/kraveil/settings.json`), not repo-local. `config.py` still reads the old `config/*.json` as a fallback.
 
 ## Hard-won knowledge
 
@@ -138,4 +138,4 @@ Tests stub **all three** providers (`_llm.cline`, `.gemini`, `.openrouter`) — 
 
 ## Style
 
-Follow the surrounding code: comments explain *why*, especially where a workaround encodes a platform quirk. Every non-obvious platform decision in `kravein/platform/` carries a comment naming the failure it prevents. Keep that.
+Follow the surrounding code: comments explain *why*, especially where a workaround encodes a platform quirk. Every non-obvious platform decision in `kraveil/platform/` carries a comment naming the failure it prevents. Keep that.

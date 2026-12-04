@@ -17,7 +17,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from kravein import webauth
+from kraveil import webauth
 
 URL = "http://127.0.0.1:8787/"
 
@@ -77,7 +77,7 @@ def _ask(p, text: str, prefix: str, decision: str, budget: int) -> None:
     if os.environ.get("LIVE_UI_CLEAR"):
         pg.get_by_role("button", name="Clear").first.click()
         pg.wait_for_timeout(1000)
-    pg.get_by_placeholder(re.compile(r"Ask Kravein")).fill(text)
+    pg.get_by_placeholder(re.compile(r"Ask Kraveil")).fill(text)
     pg.get_by_role("button", name="Send").click()
     end, n, seen_card, last = time.time() + budget, 0, False, ""
     while time.time() < end:

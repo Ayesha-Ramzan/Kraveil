@@ -7,7 +7,7 @@ import copy
 
 import pytest
 
-from kravein import audit, config, safety, webauth
+from kraveil import audit, config, safety, webauth
 
 TOKEN = "test-token-policy"
 BROWSER = {"Authorization": f"Bearer {TOKEN}"}
@@ -31,7 +31,7 @@ def isolated(tmp_path, monkeypatch):
 def client():
     from fastapi.testclient import TestClient
 
-    from kravein.server import create_app
+    from kraveil.server import create_app
 
     return TestClient(create_app(TOKEN), base_url="http://127.0.0.1:8787")
 

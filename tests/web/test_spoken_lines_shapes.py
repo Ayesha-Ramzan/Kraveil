@@ -10,8 +10,8 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "engine"))
 
-from kravein import audit  # noqa: E402
-from kravein.live import LiveSession, NetworkAudio  # noqa: E402
+from kraveil import audit  # noqa: E402
+from kraveil.live import LiveSession, NetworkAudio  # noqa: E402
 from test_live_audio import _resp, _run_in_thread, _wait, backend  # noqa: E402,F401
 from test_live_turns import _sc, _text  # noqa: E402
 

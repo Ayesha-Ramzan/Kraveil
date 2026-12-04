@@ -2,7 +2,7 @@
 
 export type AudioChoice = "device" | "laptop";
 
-export const AUDIO_CHOICE_KEY = "kravein.voice.audio";
+export const AUDIO_CHOICE_KEY = "kraveil.voice.audio";
 
 export function parseChoice(value: unknown): AudioChoice | null {
   return value === "device" || value === "laptop" ? value : null;

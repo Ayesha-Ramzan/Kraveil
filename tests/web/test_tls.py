@@ -10,7 +10,7 @@ import threading
 
 import pytest
 
-from kravein import config, phone, webauth
+from kraveil import config, phone, webauth
 
 
 @pytest.fixture(autouse=True)
@@ -98,7 +98,7 @@ def test_https_offer_without_fingerprint_is_refused():
 def test_api_offer_reflects_tls_state():
     from fastapi.testclient import TestClient
 
-    from kravein.server import create_app
+    from kraveil.server import create_app
 
     app = create_app("tok")
     app.state.public_host, app.state.public_port = "192.168.1.20", 8787

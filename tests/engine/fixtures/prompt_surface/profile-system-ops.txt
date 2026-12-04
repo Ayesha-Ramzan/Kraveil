@@ -68,7 +68,7 @@ be undone, and whether a smaller or safer way gets the same result.
   `schedule_job`, `manage_job`, `routine`; read them with `list_jobs` and `routine_status`.
   Check existing jobs first (`list_jobs`) so you do not create a duplicate.
   Never build a cron entry, a `sleep` loop or a systemd timer by hand.
-- **Long commands run in the background with Kravein's own tool**: `run_command(background=True)`,
+- **Long commands run in the background with Kraveil's own tool**: `run_command(background=True)`,
   then `command_status` to check it (and `stop_command` to stop it). Never use `nohup`, a trailing
   `&` or `setsid` yourself.
 - **To try a command or inspect its effect, use `run_command(..., sandbox=True)`**: read-only, no

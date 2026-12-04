@@ -10,7 +10,7 @@ this file is just the queue.
 
 **Status:** not started. Discussed 2026-08-24, deferred by the user.
 
-Kravein currently has three providers — `cline` (primary), `gemini` (vision and
+Kraveil currently has three providers — `cline` (primary), `gemini` (vision and
 voice Live) and `openrouter`. Claude is not among them, and on this workload it
 is worth having: `llm.provider_order` is `["cline"]` today, so a Cline outage
 has nowhere to fail over to that does native tool calling well.
@@ -19,11 +19,11 @@ has nowhere to fail over to that does native tool calling well.
 
 An **Anthropic API key** provider, alongside the existing three:
 
-- `anthropic_api_key` in `~/.config/kravein/api_keys.json`.
+- `anthropic_api_key` in `~/.config/kraveil/api_keys.json`.
 - Native `tool_use` / `tool_result` blocks, so all 143 skills go through the
   same path as the Cline direct-HTTP route — no JSON-in-prose protocol.
 - Vision, for `describe_screen` and the screenshot skills.
-- Wired into `provider_order`, the circuit breaker (`llm.py`), `kravein doctor`
+- Wired into `provider_order`, the circuit breaker (`llm.py`), `kraveil doctor`
   and the Brain screen's provider list.
 - Benchmarked with `tools/eval_models.py` against the **real tool schema**, not
   a "say OK" prompt — see the note in `CLAUDE.md` about rankings inverting once
@@ -67,24 +67,24 @@ and it is the weakest of the three on the merits:
 
 - **17,309 tokens** of Claude Code's own system prompt on *every* call.
 - ~3.8s wall clock for a trivial "reply with OK".
-- No native tool calling, so Kravein's tools would need the structured-JSON
+- No native tool calling, so Kraveil's tools would need the structured-JSON
   protocol the Cline CLI fallback uses (`cline.build_prompt`).
 
 Worth reaching for only if the API key is ruled out.
 
 ---
 
-## Kravein Connect — finish or retire it
+## Kraveil Connect — finish or retire it
 
 **Status:** scaffolding. Nothing in the Linux port starts it.
 
-`kravein_connect/` is a FastAPI + WebSocket gateway on port 8765 that pairs
+`kraveil_connect/` is a FastAPI + WebSocket gateway on port 8765 that pairs
 with `android/`, a Kotlin app. The phone is a *device the
 assistant controls*, not a remote control: the desktop sends `execute`, the
 phone runs it on itself (battery, flashlight, launch app, open URL, volume) and
 returns a `result`. `chat_message` also lets the phone talk to the assistant.
 
-The only reference in `kravein/` is `integrations.kravein_connect: False`.
+The only reference in `kraveil/` is `integrations.kraveil_connect: False`.
 Nothing imports or starts the gateway. Its own 4 tests pass and it imports on
 3.14, but wiring it up is real work, not a flag flip.
 
@@ -93,7 +93,7 @@ Nothing imports or starts the gateway. Its own 4 tests pass and it imports on
 Windows-era code, never ported or audited, and well below the rest of the
 project's posture:
 
-- **Binds `0.0.0.0:8765`** — the whole LAN. `kravein serve` binds loopback and
+- **Binds `0.0.0.0:8765`** — the whole LAN. `kraveil serve` binds loopback and
   *still* enforces a token plus Origin and Host checks, because loopback alone
   is not a boundary.
 - **No TLS.** Plain `ws://`. Pairing secrets and every command cross the
@@ -105,7 +105,7 @@ project's posture:
 The rename left `android/` alone by decision, since a Java
 package move cannot be build-tested on this machine. What remains:
 
-- Package `com.kravein.connect` (old package) and the old-name class and file names.
+- Package `com.kraveil.connect` (old package) and the old-name class and file names.
 - `the old Application class` and `the old theme` in the manifest —
   identifier pairs, so both ends must move together.
 - The app has never been built here at all: needs Android Studio, JDK 17,

@@ -8,8 +8,8 @@ Stop notice, with a conversation on screen) no visible element of the page
 intersects the tray, the tray stays inside the viewport, and the composer is
 still fully visible.
 
-Runs against the built `kravein/web-dist` served statically with a mocked
-websocket and API, so it needs no `kravein serve` (and does not disturb the
+Runs against the built `kraveil/web-dist` served statically with a mocked
+websocket and API, so it needs no `kraveil serve` (and does not disturb the
 owner's single server on :8787).
 
     .venv/bin/python web/scripts/check_task_tray.py [outdir]   # screenshots land in outdir
@@ -29,7 +29,7 @@ import time
 
 from playwright.sync_api import sync_playwright
 
-ROOT = pathlib.Path(__file__).resolve().parents[2] / "kravein" / "web-dist"
+ROOT = pathlib.Path(__file__).resolve().parents[2] / "kraveil" / "web-dist"
 PORT = 8899
 VIEWPORTS = ((1440, 900), (1280, 700), (390, 844))
 NOW = int(time.time())
@@ -120,7 +120,7 @@ def main() -> int:
 
             def on_ws(ws, sockets=sockets):
                 sockets.append(ws)
-                ws.send(json.dumps({"t": "hello", "session_id": "s1", "assistant_name": "Kravein",
+                ws.send(json.dumps({"t": "hello", "session_id": "s1", "assistant_name": "Kraveil",
                                     "skills": 123, "provider": "gemini", "model": "flash",
                                     "environment": "niri", "local_client": True}))
 

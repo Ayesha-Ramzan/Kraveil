@@ -2,7 +2,7 @@
 
 `python3 -c 'import shutil; shutil.rmtree(...)'` classified SAFE and ran with no
 card, although hard-won-safety.md names interpreter one-liners as the obvious
-workaround after a declined `rm`. Kravein does not parse per API: inline code
+workaround after a declined `rm`. Kraveil does not parse per API: inline code
 (-c/-e/-r flag, code on stdin, heredoc, eval) asks; `sh -c STRING` is judged by
 its inner string; running a script *file* keeps its verdict (documented residue).
 """
@@ -17,8 +17,8 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT))
 
-from kravein import audit, config, safety  # noqa: E402
-from kravein.safety import Danger, classify_command  # noqa: E402
+from kraveil import audit, config, safety  # noqa: E402
+from kraveil.safety import Danger, classify_command  # noqa: E402
 
 RM = 'import shutil; shutil.rmtree("/home/u/victim")'
 

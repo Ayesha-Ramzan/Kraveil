@@ -56,7 +56,7 @@ web/node_modules/
 web/.next/
 web/out/
 # Built static export, produced by `npm run build` in web/
-kravein/web-dist/
+kraveil/web-dist/
 
 # Agent team: per-machine state (worktrees, runtime, guard log, local settings)
 .claude/worktrees/

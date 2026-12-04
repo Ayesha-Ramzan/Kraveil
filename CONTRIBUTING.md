@@ -1,6 +1,6 @@
 # Contributing
 
-Thank you for helping improve Kravein AI - Lite.
+Thank you for helping improve Kraveil AI - Lite.
 
 ## Before You Start
 
