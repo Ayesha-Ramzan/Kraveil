@@ -569,6 +569,54 @@ def create_app(token: str | None = None) -> Any:
     def api_setup_checks() -> dict[str, Any]:
         return _setup_checks()
 
+    #   POST /api/setup/key            {"provider", "key"}  -> {"ok", "saved", "shadowed"}
+    #   POST /api/setup/test-provider  {"provider"}         -> {"ok", "category", "message"}
+    # The key travels once, in the request body, into config.set_api_key. It is
+    # never echoed, audited or put in an error. The test uses the STORED key and
+    # one real minimal request to that provider alone (no failover, so the answer
+    # is about this provider and the breaker is not touched).
+
+    @app.post("/api/setup/key", dependencies=auth)
+    async def api_setup_key(request: Request) -> Any:
+        try:
+            body = await request.json()
+        except Exception:
+            body = None
+        if not isinstance(body, dict):
+            return JSONResponse({"detail": "Expected a JSON object"}, status_code=400)
+        entry = _setup_provider(str(body.get("provider") or ""))
+        if entry is None:
+            return JSONResponse({"detail": "Unknown provider"}, status_code=400)
+        secret = body.get("key")
+        try:
+            config.set_api_key(entry["key_name"], secret if isinstance(secret, str) else "")
+        except config.KeyStoreError as exc:
+            return JSONResponse({"detail": str(exc)}, status_code=409)
+        except ValueError as exc:              # config's messages never hold the key
+            return JSONResponse({"detail": str(exc)}, status_code=400)
+        # An environment variable beats the stored key. Compared here, never returned.
+        shadowed = config.api_key(entry["key_name"]) != secret.strip()
+        return {"ok": True, "saved": True, "shadowed": shadowed}
+
+    @app.post("/api/setup/test-provider", dependencies=auth)
+    async def api_setup_test_provider(request: Request) -> Any:
+        try:
+            body = await request.json()
+        except Exception:
+            body = None
+        if not isinstance(body, dict):
+            return JSONResponse({"detail": "Expected a JSON object"}, status_code=400)
+        entry = _setup_provider(str(body.get("provider") or ""))
+        if entry is None:
+            return JSONResponse({"detail": "Unknown provider"}, status_code=400)
+        loop = asyncio.get_running_loop()
+        fut = loop.run_in_executor(None, _test_provider, entry["id"])
+        try:
+            return await asyncio.wait_for(asyncio.shield(fut), timeout=SETUP_TEST_DEADLINE)
+        except asyncio.TimeoutError:
+            fut.add_done_callback(lambda f: f.exception())      # never an unretrieved error
+            return _test_result(False, "timeout", entry["label"])
+
     @app.get("/api/settings", dependencies=auth)
     def api_settings() -> dict[str, Any]:
         return {"settings": _redacted_settings()}
@@ -2164,6 +2212,105 @@ def _whatsapp_state() -> dict[str, Any]:
     return state
 
 
+SETUP_TEST_DEADLINE = 30.0
+
+# (provider name, label, key name in api_keys.json). Built-ins only here;
+# configured OpenAI-compatible endpoints are appended by `_setup_providers`.
+_SETUP_BUILTIN = (
+    ("gemini", "Google Gemini", "gemini_api_key"),
+    ("zen", "OpenCode Zen", "opencode_zen_api_key"),
+    ("openrouter", "OpenRouter", "openrouter_api_key"),
+    ("novarouter", "NovaRouter", "novarouter_api_key"),
+    ("anthropic", "Anthropic", "anthropic_api_key"),
+)
+
+
+def _setup_providers() -> list[dict[str, str]]:
+    out = [{"id": n, "label": label, "key_name": k} for n, label, k in _SETUP_BUILTIN]
+    with contextlib.suppress(Exception):
+        from . import llm
+
+        for endpoint in llm.client().endpoints():
+            if endpoint.key_name() in config.allowed_key_names():
+                out.append({"id": endpoint.name, "label": endpoint.label,
+                            "key_name": endpoint.key_name()})
+    return out
+
+
+def _setup_provider(provider_id: str) -> dict[str, str] | None:
+    return next((p for p in _setup_providers() if p["id"] == provider_id), None)
+
+
+_TEST_MESSAGES = {
+    "ok": "{label} answered. The key works.",
+    "no_key": "No key is stored for {label}. Paste one and press Save.",
+    "bad_key": "{label} rejected the key. Check that you copied the whole key from the "
+               "right account, paste it again and press Save.",
+    "no_credit": "{label} says the account has no credit (402) or hit its usage limit. Add "
+                 "credit or wait, then press Test again.",
+    "network": "Could not reach {label}. Check the internet connection (and any VPN or "
+               "firewall), then press Test again.",
+    "model": "{label} does not offer the configured model for this account. Pick another "
+             "model in the Models pane, then press Test again.",
+    "timeout": "{label} did not answer in time. Try again in a moment.",
+    "other": "{label} could not be used. Run `kraveil doctor` for details.",
+}
+
+
+def _test_result(ok: bool, category: str, label: str) -> dict[str, Any]:
+    return {"ok": ok, "category": category,
+            "message": _TEST_MESSAGES.get(category, _TEST_MESSAGES["other"]).format(label=label)}
+
+
+def _classify_provider_error(exc: BaseException) -> str:
+    """Map a provider failure to one of the plain categories above.
+
+    Provider messages are free text ("rejected the API key", "returned 402",
+    "unreachable"), so this reads them; anything unrecognised is ``other`` and
+    its text is NOT passed on.
+    """
+    from . import llm
+
+    text = str(exc).lower()
+    if isinstance(exc, llm.ProviderBlocked) or "402" in text or "429" in text:
+        return "no_credit"
+    if "rejected the api key" in text or "401" in text or "403" in text \
+            or "api key not valid" in text or "invalid api key" in text:
+        return "bad_key"
+    if "unreachable" in text or "timed out" in text or "connection" in text \
+            or "name resolution" in text or "network" in text:
+        return "network"
+    if "404" in text or "no longer available" in text or "not found" in text \
+            or "no model configured" in text:
+        return "model"
+    if "no api key" in text or "no key" in text:
+        return "no_key"
+    return "other"
+
+
+def _test_provider(provider_id: str) -> dict[str, Any]:
+    """One real, minimal request to a single provider, off the event loop."""
+    from . import llm
+
+    entry = _setup_provider(provider_id)
+    label = entry["label"] if entry else provider_id
+    facade = llm.client()
+    provider = facade._named().get(provider_id)       # read-only: no failover, no breaker
+    if provider is None or not provider.available():
+        return _test_result(False, "no_key", label)
+    try:
+        provider.complete(
+            [{"role": "user", "content": "Reply with the single word: ok"}],
+            system="You are a connectivity test.", temperature=0,
+        )
+    except Exception as exc:
+        category = _classify_provider_error(exc)
+        audit.record("web.setup_test", provider=provider_id, ok=False, category=category)
+        return _test_result(False, category, label)
+    audit.record("web.setup_test", provider=provider_id, ok=True, category="ok")
+    return _test_result(True, "ok", label)
+
+
 def _setup_checks() -> dict[str, Any]:
     """Everything the setup wizard shows, in one read-only snapshot.
 
@@ -2182,7 +2329,14 @@ def _setup_checks() -> dict[str, Any]:
 
         facade = llm.client()
         usable = [str(n) for n in facade.providers()]
-        out["providers"] = {"usable": usable, "status": facade.status().splitlines()[0]}
+        have = config.provider_key_status()
+        out["providers"] = {
+            "usable": usable, "status": facade.status().splitlines()[0],
+            # Which provider could take a key here, and whether one is stored
+            # or set in the environment. Presence only, never a value.
+            "choices": [{"id": c["id"], "label": c["label"],
+                         "has_key": bool(have.get(c["key_name"]))} for c in _setup_providers()],
+        }
     except Exception as exc:
         out["providers"] = {"usable": [], "status": "", "error": type(exc).__name__}
 
