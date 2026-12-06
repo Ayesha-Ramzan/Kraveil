@@ -5,6 +5,8 @@ description: Orchestrator — squash-merge a reviewed, verified PR, notify its a
 
 # Merge a pull request (orchestrator)
 
+The orchestrator merges on its own (owner standing authorization, `.claude/rules/git-and-prs.md`); the squash commit is authored by Ayesha only, no attribution.
+
 Precondition: `/review-pr` passed on the **latest** commit; the PR does not carry `status:changes-requested`; CI (when present) is green; the PR's files are all owned by its agent.
 
 1. Merge: `gh pr merge <n> --squash --subject "<module>: <outcome> (#<n>)" --body ""` (empty body: the squashed branch commits must not carry attribution lines into `main`), then confirm `gh pr view <n> --json state -q .state` prints `MERGED` **before** `git push origin --delete agent/<name>` (2026-11-03: a 504 on merge plus an unconditional delete closed #214 unmerged; recovered by re-pushing the head and reopening). Do **not** pass `--delete-branch`: it removes the local branch and the worktree under a running agent.
