@@ -15,6 +15,7 @@ import type { AuditEntry } from "@/lib/protocol";
 import { api } from "@/lib/session";
 import { clockTime } from "@/lib/format";
 import { Button, Chip, Empty, Input, LightPanel, Panel } from "./ui";
+import { InterruptedRuns } from "./InterruptedRuns";
 import { Screen } from "./Shell";
 
 const FILTERS = [
@@ -121,6 +122,8 @@ export function ActivityView() {
             />
           </div>
         </div>
+
+        <InterruptedRuns />
 
         {error && <Empty>Could not read the audit log: {error}</Empty>}
 
