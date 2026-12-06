@@ -25,6 +25,7 @@ from .safety import (
     Confirmer,
     Danger,
     TurnMemory,
+    _attended,
     confirmer_scope,
     current_memory,
     retried_declined_target,
@@ -862,6 +863,14 @@ class Agent:
                     # summariser call in the middle of a tool loop.
                     if iteration > 1:
                         self._clear_tool_results()
+                    # Offline fallback (#8), round 1 only and only when the model
+                    # path is already known to be down (no usable provider, or all
+                    # breaker-open). While any provider works this is skipped and
+                    # the parser is never consulted.
+                    if (iteration == 1 and not turn.tool_calls and self._offline_eligible()
+                            and self._model_down()):
+                        if self._offline_turn(turn, text, round_allowed, strict=True):
+                            return turn
                     try:
                         if not escalated:
                             tools = self._current_tools(text, tools)
@@ -874,6 +883,12 @@ class Agent:
                             role=self.model_role, tags=self._usage_tags(), **kwargs,
                         )
                     except LLMError as exc:
+                        # Every provider failed on the first round: the three
+                        # basic desktop commands still work without a model (#8).
+                        if iteration == 1 and not turn.tool_calls and not cancelled() \
+                                and self._offline_eligible() and self._offline_turn(
+                                turn, text, round_allowed, strict=False, reason=str(exc)):
+                            return turn
                         turn.error = str(exc)
                         self._emit("error", turn.error)
                         audit.record("agent.llm_failed", source=self.source, error=str(exc))
@@ -1049,6 +1064,47 @@ class Agent:
             self.messages.append({"role": "assistant", "content": text})
             self._emit("answer", text)
         return turn
+
+    def _offline_eligible(self) -> bool:
+        """Only an attended top-level agent: a scheduled job, a parked run or a
+        delegated child must never be answered by the offline parser."""
+        return not self.depth and _attended(self.confirmer)
+
+    def _model_down(self) -> bool:
+        check = getattr(self._llm, "model_unavailable", None)
+        if not callable(check):
+            return False
+        prefer = self.profile.model if self.profile is not None and self.profile.model else ""
+        return bool(check(self.model_role, prefer))
+
+    def _offline_turn(self, turn: Turn, text: str, round_allowed: Any, *, strict: bool,
+                      reason: str = "") -> bool:
+        """Answer from ``offline`` when no model can. True = the turn is finished.
+
+        Execution is this agent's own ``_run_tool``: same dispatch, source,
+        confirmer scope and allowed set as a model-driven call. ``strict`` is the
+        pre-check: act only on a command (or a question about one), otherwise
+        return False so the normal model attempt still happens.
+        """
+        from . import offline
+
+        out = offline.respond(self, text, round_allowed=round_allowed, reason=reason, strict=strict)
+        if out is None:
+            return False
+        reply, handled, skill = out
+        if skill:
+            turn.tool_calls.append(skill)
+        if handled:
+            turn.reply = reply
+            self.messages.append({"role": "assistant", "content": reply})
+            self._emit("answer", reply)
+            audit.record("agent.answer", source=self.source, iterations=1, chars=len(reply),
+                         offline=True)
+        else:
+            turn.error = reply
+            self._emit("error", reply)
+            audit.record("agent.llm_failed", source=self.source, error=reason, offline=True)
+        return True
 
     LOOP_GUARD_LIMIT = 3     # the 3rd identical call in one run is refused
     PARALLEL_MAX = 4         # workers for an all-SAFE round (#251)

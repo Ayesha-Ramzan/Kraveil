@@ -180,6 +180,7 @@ class GeminiProvider:
 
     def __init__(self) -> None:
         self._client = None
+        self._client_key = ""
         self._lock = threading.Lock()
 
     def available(self) -> bool:
@@ -187,7 +188,14 @@ class GeminiProvider:
 
     def _get_client(self):
         with self._lock:
+            # The client holds the key it was built with. A key saved by the
+            # setup wizard (config.set_api_key) must take effect on the next
+            # call, not after a restart, so rebuild when the key changed.
+            current = config.gemini_api_key()
+            if self._client is not None and current != self._client_key:
+                self._client = None
             if self._client is None:
+                self._client_key = current
                 import logging
 
                 from google import genai
@@ -211,7 +219,7 @@ class GeminiProvider:
                 )
 
                 self._client = genai.Client(
-                    api_key=config.gemini_api_key(),
+                    api_key=current,
                     # HttpOptions.timeout is in milliseconds.
                     http_options={"timeout": int(timeout_s * 1000)},
                 )
@@ -1344,6 +1352,17 @@ class LLM:
             if not self._cooling_until and not self._failures:
                 self._load_breaker()
             return time.time() < float(self._cooling_until.get(name, 0.0))
+
+    def model_unavailable(self, role: str = "orchestrator", prefer: str = "") -> bool:
+        """True when no provider can be asked right now: none is usable, or every
+        usable one is cooling (breaker open). The offline fallback (#8) uses it
+        to skip waiting for timeouts; a False answer means "go on as always"."""
+        try:
+            # The same plan complete() would use (role chains, a profile's model).
+            plan = self._plan(role, prefer)
+            return not plan or all(self._is_cooling(p.name) for p, _ in plan)
+        except Exception:
+            return False             # never claim "offline" on a doubt
 
     def _record_failure(self, name: str) -> None:
         with self._breaker_lock:
