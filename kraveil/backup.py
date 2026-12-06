@@ -229,6 +229,8 @@ class Plan:
         out.append(
             "  settings: " + ("current file will be REPLACED" if s["current"] else "none now, will be created")
         )
+        for name in s.get("ignored", []):
+            out.append(f"  ignored: {name} differs, current kept")
         for key, label in (("routines", "routines"), ("jobs", "reminders/timers")):
             out.append(f"  {label}: {r[key]['before']} -> {r[key]['after']}"
                        + ("  (current data REPLACED)" if r[key]["before"] else ""))
@@ -328,7 +330,12 @@ def inspect_backup(path: str | Path) -> Plan:
     targets = _targets()
     now = _current_documents()
     report = {
-        "settings": {"current": targets["settings.json"].exists()},
+        "settings": {
+            "current": targets["settings.json"].exists(),
+            "ignored": ignored_guard_settings(
+                docs["settings.json"], _read_json_file(targets["settings.json"], {})
+            ),
+        },
         "routines": {
             "before": len(now["routines.json"].get("routines", [])),
             "after": len(docs["routines.json"].get("routines", [])),
@@ -363,12 +370,78 @@ def _write_private(path: Path, data: bytes) -> None:
         os.fsync(handle.fileno())
 
 
+_MISSING = object()
+
+# Settings that decide what the assistant may do or who may command it. A
+# backup is data the owner may have received from anywhere, so it must not be
+# able to widen these: an emptied `safety.protected_paths`, `confirmation_mode:
+# auto`, a changed WhatsApp owner or a flipped `daemon.auto_confirm` would
+# silently remove a guard while the import card only shows counts. The same
+# reason shell writes to settings.json are refused (#41). Import keeps THIS
+# machine's value for every one of these and reports the difference.
+# MCP/plugin pins and sandbox flags live in mcp.json / plugins.json, which a
+# backup never contains; "mcp" and "plugins" here cover a hand-edited copy.
+GUARD_SETTINGS = (
+    "safety", "daemon", "mcp", "plugins", "web", "phone", "integrations",
+    "whatsapp.owner", "whatsapp.owner_jid",
+    "whatsapp.inbound_max_age_seconds", "whatsapp.inbound_rate_limit",
+)
+
+
+def _get(data: Any, path: str) -> Any:
+    node = data
+    for key in path.split("."):
+        if not isinstance(node, dict) or key not in node:
+            return _MISSING
+        node = node[key]
+    return node
+
+
+def _set_or_drop(data: dict, path: str, value: Any) -> None:
+    keys = path.split(".")
+    if value is _MISSING:
+        node: Any = data
+        for key in keys[:-1]:
+            node = node.get(key) if isinstance(node, dict) else None
+        if isinstance(node, dict):
+            node.pop(keys[-1], None)
+        return
+    _put(data, tuple(keys), value)
+
+
+def _leaf_diff(new: Any, cur: Any, prefix: str) -> list[str]:
+    if isinstance(new, dict) and isinstance(cur, dict):
+        out: list[str] = []
+        for key in sorted(set(new) | set(cur), key=str):
+            out.extend(_leaf_diff(new.get(key, _MISSING), cur.get(key, _MISSING), f"{prefix}.{key}"))
+        return out
+    return [] if new == cur else [prefix]
+
+
+def ignored_guard_settings(imported: Any, current_raw: Any) -> list[str]:
+    """Guard settings where the backup differs from this machine (kept as is)."""
+    imported = imported if isinstance(imported, dict) else {}
+    # Compared without secrets: those are never in a backup, so a key on this
+    # machine is not a "difference" the owner needs to be told about.
+    current = strip_secrets(current_raw) if isinstance(current_raw, dict) else {}
+    out: list[str] = []
+    for path in GUARD_SETTINGS:
+        new, cur = _get(imported, path), _get(current, path)
+        if new is _MISSING and cur is _MISSING:
+            continue
+        out.extend(_leaf_diff(new, cur, path))
+    return out
+
+
 def _final_settings(imported: dict, current_raw: Any) -> dict:
-    """Imported settings with this machine's key-like values put back."""
+    """Imported settings with this machine's key-like and guard values kept."""
     merged = strip_secrets(imported)
     if isinstance(current_raw, dict):
         for path, value in _keylike_entries(current_raw):
             _put(merged, path, value)
+    current = current_raw if isinstance(current_raw, dict) else {}
+    for path in GUARD_SETTINGS:
+        _set_or_drop(merged, path, _get(current, path))
     return merged
 
 
@@ -411,17 +484,22 @@ def apply_backup(path: str | Path, confirmer: safety.Confirmer | None = None) ->
             raise BackupError(f"cannot read current {name}: {exc}") from exc
 
     current_settings = _read_json_file(targets["settings.json"], {})
-    new_raw: dict[str, bytes] = {}
-    for name in MEMBERS:
-        doc = plan.docs[name]
-        if name == "settings.json":
-            doc = _final_settings(doc, current_settings)
-        new_raw[name] = _dump(doc)
+    final_settings = _final_settings(plan.docs["settings.json"], current_settings)
+    new_raw: dict[str, bytes] = {
+        name: _dump(plan.docs[name]) for name in MEMBERS if name != "settings.json"
+    }
 
     stamp = time.strftime("%Y%m%d-%H%M%S")
     safe_dir = Path(config.STATE_DIR) / "backups" / f"pre-import-{stamp}"
     try:
-        safe_dir.mkdir(parents=True, exist_ok=False, mode=0o700)
+        # Two imports in one second must not collide (and must never overwrite
+        # an earlier safety copy): take the first free suffix.
+        for n in range(1, 100):
+            if not safe_dir.exists():
+                break
+            safe_dir = safe_dir.with_name(f"pre-import-{stamp}-{n}")
+        safe_dir.parent.mkdir(parents=True, exist_ok=True)
+        safe_dir.mkdir(parents=False, exist_ok=False, mode=0o700)
         for name, data in originals.items():
             if data is None:
                 continue
@@ -437,15 +515,21 @@ def apply_backup(path: str | Path, confirmer: safety.Confirmer | None = None) ->
     from . import jobs, routines
 
     try:
-        for name, target in targets.items():
-            tmp = target.with_name(target.name + ".import.tmp")
+        # settings.json goes through config.save_settings (its lock, atomic
+        # write, cache refresh), exactly like every other settings writer, and
+        # last: it cannot be staged, so nothing may fail after it.
+        files = [n for n in targets if n != "settings.json"]
+        for name in files:
+            tmp = targets[name].with_name(targets[name].name + ".import.tmp")
             _write_private(tmp, new_raw[name])
             staged[name] = tmp
         with routines.locked(), jobs.locked():
-            for name, target in targets.items():
-                _replace(staged[name], target)
+            for name in files:
+                _replace(staged[name], targets[name])
                 swapped.append(name)
                 staged.pop(name)
+            config.save_settings(final_settings)
+            swapped.append("settings.json")
     except Exception as exc:
         failures = []
         for name in swapped:
@@ -461,6 +545,8 @@ def apply_backup(path: str | Path, confirmer: safety.Confirmer | None = None) ->
                 failures.append(f"{name}: {rexc}")
         for tmp in staged.values():
             tmp.unlink(missing_ok=True)
+        targets["settings.json"].with_suffix(".json.tmp").unlink(missing_ok=True)
+        config.load_settings(reload=True)
         audit.record("backup.import_failed", path=plan.path, rolled_back=not failures)
         extra = f" ROLLBACK INCOMPLETE ({'; '.join(failures)}); originals are in {safe_dir}" if failures else ""
         raise BackupError(f"import failed, previous data restored: {exc}.{extra}") from exc

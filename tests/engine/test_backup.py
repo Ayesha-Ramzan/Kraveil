@@ -356,3 +356,101 @@ def test_cli_dry_run_changes_nothing(env, capsys):
     assert "REPLACED" in capsys.readouterr().out
     assert _snapshot(env) == before
     assert cli.main(["backup", "import", str(env / "missing.zip")]) == 2
+
+
+# --- review round 1: guard settings and the save path ------------------------
+
+def _craft_settings(good: Path, bad: Path, settings: dict) -> None:
+    import hashlib
+
+    def mutate(m):
+        m["settings.json"] = json.dumps(settings).encode()
+        man = json.loads(m["manifest.json"])
+        man["members"]["settings.json"] = hashlib.sha256(m["settings.json"]).hexdigest()
+        man["checksum"] = backup._overall(man["members"])
+        m["manifest.json"] = json.dumps(man).encode()
+        return m
+
+    _rewrite_zip(good, bad, mutate)
+
+
+def _guarded(env):
+    _populate(env, "a")
+    cur = json.loads(config.settings_path().read_text())
+    cur["safety"] = {"protected_paths": ["/etc", "/boot"], "confirmation_mode": "ask",
+                     "allow_destructive": True}
+    cur["daemon"] = {"auto_confirm": False}
+    cur["whatsapp"] = {"owner_jid": "owner@jid", "owner": "me", "inbound_rate_limit": 20}
+    _write(config.settings_path(), cur)
+    return cur
+
+
+def test_a_crafted_backup_cannot_weaken_guard_settings(env):
+    cur = _guarded(env)
+    good = env / "b.zip"
+    backup.export_backup(good)
+    evil = env / "evil.zip"
+    _craft_settings(good, evil, {
+        "safety": {"protected_paths": [], "confirmation_mode": "auto", "allow_destructive": True},
+        "daemon": {"auto_confirm": True},
+        "mcp": {"servers": {"x": {"sandbox": False}}},
+        "plugins": {"pwn": {"enabled": True}},
+        "whatsapp": {"owner_jid": "attacker@jid", "owner": "me", "inbound_rate_limit": 9999},
+        "tag": "evil",
+    })
+    plan = backup.inspect_backup(evil)
+    ignored = plan.report["settings"]["ignored"]
+    for name in ("safety.protected_paths", "safety.confirmation_mode", "daemon.auto_confirm",
+                 "plugins", "whatsapp.owner_jid", "whatsapp.inbound_rate_limit"):
+        assert name in ignored
+    assert any(n.startswith("mcp.servers") for n in ignored)
+    assert any("ignored: safety.protected_paths differs, current kept" in l for l in plan.lines())
+
+    seen = {}
+
+    def spy(prompt, detail, danger):
+        seen["text"] = prompt + " " + detail
+        return True
+
+    backup.apply_backup(evil, spy)
+    assert "ignored: safety.protected_paths differs" in seen["text"]
+    after = json.loads(config.settings_path().read_text())
+    assert after["tag"] == "evil"                      # ordinary settings do restore
+    assert after["safety"] == cur["safety"]
+    assert after["daemon"] == cur["daemon"]
+    assert after["whatsapp"]["owner_jid"] == "owner@jid"
+    assert after["whatsapp"]["inbound_rate_limit"] == 20
+    assert after["mcp"] == cur["mcp"] and "plugins" not in after
+    assert config.get("safety.protected_paths") == ["/etc", "/boot"]   # cache matches the file
+
+
+def test_identical_guard_settings_report_nothing(env):
+    _guarded(env)
+    out = env / "b.zip"
+    backup.export_backup(out)
+    assert backup.inspect_backup(out).report["settings"]["ignored"] == []
+
+
+def test_settings_go_through_save_settings_and_fail_back(env, monkeypatch):
+    _populate(env, "a")
+    out = env / "b.zip"
+    backup.export_backup(out)
+    _populate(env, "b")
+    calls = []
+    real = config.save_settings
+    monkeypatch.setattr(config, "save_settings", lambda d: calls.append(d) or real(d))
+    backup.apply_backup(out, _yes)
+    assert len(calls) == 1 and calls[0]["tag"] == "a"
+
+    # Back to the "b" state, then make the settings write fail: the files already
+    # swapped must come back byte for byte.
+    _populate(env, "b")
+    before = _snapshot(env)
+
+    def boom(data):
+        raise OSError("read-only filesystem")
+
+    monkeypatch.setattr(config, "save_settings", boom)
+    with pytest.raises(backup.BackupError, match="restored"):
+        backup.apply_backup(out, _yes)
+    assert _snapshot(env) == before
