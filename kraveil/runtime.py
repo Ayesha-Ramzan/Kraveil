@@ -32,6 +32,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import os
+import re
 import secrets
 import threading
 import time
@@ -85,6 +86,9 @@ _MIGRATIONS = {
     "interrupted": "INTEGER NOT NULL DEFAULT 0",
     "retried_by": "TEXT NOT NULL DEFAULT ''",
     "retried_from": "TEXT NOT NULL DEFAULT ''",
+    # The per-run tool restriction (Run.allowed) as a JSON list; NULL = none.
+    # A retry must not run with more tools than the run it retries.
+    "allowed": "TEXT",
 }
 JOURNAL_MAX = 200
 ARGS_DESC_MAX = 160
@@ -375,8 +379,21 @@ def _describe_args(args: Any) -> str:
     if not isinstance(args, dict):
         return ""
     clean = audit._redact(args)
-    text = ", ".join(f"{k}={str(v)[:60]!r}" for k, v in list(clean.items())[:4])
+    text = ", ".join(f"{k}={_scrub(str(v))[:60]!r}" for k, v in list(clean.items())[:4])
     return text[:ARGS_DESC_MAX]
+
+
+# A secret can sit inside a value (a header in a curl command), where the
+# key-name redaction of the audit log cannot see it. The journal is shown to the
+# owner and fed back to the model in a retry, so scrub the common shapes.
+_SECRET_VALUE = re.compile(
+    r"(?i)(bearer\s+\S+|\b(?:sk|pk|ghp|gho|xox[a-z])[-_][A-Za-z0-9_\-]{8,}|AIza[\w\-]{10,}"
+    r"|\b(?:token|key|secret|passw(?:or)?d|authorization)\s*[=:]\s*\S+|\b[A-Fa-f0-9]{32,}\b"
+    r"|\b[A-Za-z0-9+/_\-]{40,}={0,2})")
+
+
+def _scrub(text: str) -> str:
+    return _SECRET_VALUE.sub("***", text)
 
 
 def _danger_label(name: str) -> str:
@@ -415,10 +432,13 @@ class _Journal:
             self.entries.append(entry)
             self._persist()
 
-    def finish(self, call_id: str, name: str = "") -> None:
+    def finish(self, call_id: str, name: str = "", agent: str = "") -> None:
+        # (id, agent): a sub-agent's call may share an id with its parent's
+        # `delegate` call (a provider that falls back to the tool name).
         with self._lock:
             for entry in reversed(self.entries):
-                if entry["state"] == "started" and entry["id"] == (call_id or name):
+                if (entry["state"] == "started" and entry["id"] == (call_id or name)
+                        and entry.get("agent", "") == agent):
                     entry["state"] = "done"
                     break
             self._persist()
@@ -437,7 +457,8 @@ class _Journal:
                     self.start(data.get("name", ""), data.get("args"), data.get("call_id", ""),
                                str(data.get("agent", "") or ""))
                 elif kind == "tool_result":
-                    self.finish(data.get("call_id", ""), data.get("name", ""))
+                    self.finish(data.get("call_id", ""), data.get("name", ""),
+                                str(data.get("agent", "") or ""))
             except Exception:
                 pass
             if previous is not None:
@@ -515,7 +536,7 @@ def _retry_text(run: dict[str, Any], view: dict[str, Any]) -> str:
 
 
 def retry(run_id: str, source: str = "", *, agent: Any = None, confirmer: Any = None,
-          observer: Any = None, stop: Any = None):
+          observer: Any = None, stop: Any = None, principal: str | None = None):
     """Start a NEW run for an interrupted one; return its Turn.
 
     The old run is never changed (beyond remembering that it was retried), no
@@ -523,10 +544,15 @@ def retry(run_id: str, source: str = "", *, agent: Any = None, confirmer: Any = 
     loop: every card appears again. One retry per interruption, claimed with a
     single conditional UPDATE so two callers cannot both start one. Nothing in
     the code calls this by itself.
+
+    ``principal`` is the caller's identity: a transport that serves several
+    owners MUST pass it, and another principal's run is refused (``None`` =
+    the local owner, CLI/daemon). The run keeps its own principal, grant owner,
+    profile, taint and tool restriction: a retry never has more than the run had.
     """
     run = get(run_id)
-    if run is None:
-        raise RetryRefused("no such run")
+    if run is None or (principal is not None and (run["principal"] or "") != principal):
+        raise RetryRefused("no such run")           # not yours looks the same as absent
     if run["status"] == "waiting_approval":
         raise RetryRefused("this run is waiting for an approval; approve or decline it instead")
     view = run["recovery"]
@@ -551,10 +577,17 @@ def retry(run_id: str, source: str = "", *, agent: Any = None, confirmer: Any = 
                   profile=profile if profile is not None else (run["profile"] or None),
                   attended=bool(run["attended"]), trigger="retry", confirmer=confirmer,
                   observer=observer, stop=stop, agent=agent, grant_principal=run["grant_owner"],
-                  taint=tuple(run["taint"]), retried_from=run_id)
+                  taint=tuple(run["taint"]), retried_from=run_id,
+                  allowed=frozenset(json.loads(run["allowed"])) if run.get("allowed") else None)
         turn = submit(new)
     except BaseException:
-        _update(run_id, retried_by="")       # nothing started: the owner may try again
+        # Release the claim only if no retry run was ever created: a retry that
+        # started and was killed is itself an interrupted run, and the one
+        # retry of this interruption has been spent.
+        with closing(_connect()) as conn:
+            child = conn.execute("SELECT id FROM runs WHERE retried_from=? LIMIT 1",
+                                 (run_id,)).fetchone()
+        _update(run_id, retried_by=child["id"] if child else "")
         raise
     _update(run_id, retried_by=turn.run_id)
     audit.record("run.retried", run=run_id, new=turn.run_id)
@@ -617,12 +650,13 @@ def submit(run: Run):
     with _lock(), closing(_connect()) as conn:
         conn.execute(
             "INSERT INTO runs (id, source, principal, grant_owner, profile, profile_spec, attended, "
-            "trigger, status, pid, created, started, text, taint, journal, retried_from) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "trigger, status, pid, created, started, text, taint, journal, retried_from, allowed) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (rid, run.source, run.principal, run.grant_principal, _profile_name(agent, run), spec,
              int(bool(run.attended)), run.trigger, "running", os.getpid(), now, now,
              (run.request_text or run.text)[:4000], json.dumps(sorted(run.taint)), "[]",
-             run.retried_from))
+             run.retried_from,
+             json.dumps(sorted(run.allowed)) if run.allowed is not None else None))
         conn.commit()
     audit.record("run.started", run=rid, source=run.source, attended=bool(run.attended),
                  trigger=run.trigger)

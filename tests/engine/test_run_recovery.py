@@ -366,6 +366,68 @@ def test_retry_audit_carries_ids_only(model):
     assert "private" not in json.dumps(events)
 
 
+def test_a_retry_that_is_itself_killed_spends_the_claim(model):
+    model.extend([tool("zz_read_die")])
+    rid = die_in("look")
+    # WORLD["die"] stays True: the retry run is killed too, mid-step.
+    model.extend([tool("zz_read_die")])
+    with pytest.raises(Killed):
+        runtime.retry(rid, "web", confirmer=lambda *a: True)
+    row = runtime.get(rid)
+    assert row["retried_by"].startswith("r") and row["retried_by"] != "pending"
+    with pytest.raises(runtime.RetryRefused, match="already"):
+        runtime.retry(rid, "web", confirmer=lambda *a: True)
+
+
+def test_a_retry_keeps_the_runs_tool_restriction(model):
+    model.extend([tool("zz_read_die")])
+    with pytest.raises(Killed):
+        runtime.submit(runtime.Run(source="web", text="only reads", attended=True, profile=PROFILE,
+                                   confirmer=lambda *a: True,
+                                   allowed=frozenset({"zz_read", "zz_read_die"})))
+    with runtime.closing(runtime._connect()) as conn:
+        rid = conn.execute("SELECT id FROM runs ORDER BY created DESC LIMIT 1").fetchone()["id"]
+    runtime._update(rid, pid=999999999)
+    runtime.fail_orphans()
+    WORLD["die"] = False
+    model.extend([tool("zz_wipe", target="tmp"), Reply(text="ok")])
+    runtime.retry(rid, "web", confirmer=lambda *a: True)
+    assert ("zz_wipe", {"target": "tmp"}) not in RAN            # not in the original's tool set
+
+
+def test_secrets_inside_argument_values_are_scrubbed(model):
+    cmd = "curl -H 'Authorization: Bearer sk-live-ABCDEF123456' https://x token=hunter2"
+    model.extend([tool("zz_read", what=cmd), tool("zz_read_die")])
+    rid = die_in("call the api")
+    blob = json.dumps(runtime.get(rid))
+    assert "sk-live-ABCDEF123456" not in blob and "hunter2" not in blob
+    WORLD["die"] = False
+    runtime.retry(rid, "web", confirmer=lambda *a: True)
+    retry_call = json.dumps(model.calls[-1])                    # a fresh agent: only the retry text
+    assert "[retry]" in retry_call
+    assert "hunter2" not in retry_call and "ABCDEF123456" not in retry_call
+
+
+def test_another_principals_run_cannot_be_retried(model):
+    model.extend([tool("zz_read_die")])
+    rid = die_in("look")                                         # principal p1
+    with pytest.raises(runtime.RetryRefused, match="no such run"):
+        runtime.retry(rid, "web", principal="someone-else")
+    assert runtime.get(rid)["retried_by"] == ""
+    WORLD["die"] = False
+    runtime.retry(rid, "web", confirmer=lambda *a: True, principal="p1")
+
+
+def test_a_sub_agents_result_does_not_close_the_parents_step():
+    journal = runtime._Journal("rx", [])
+    journal.entries = []
+    journal.start("delegate", {}, "delegate")
+    journal.start("zz_read", {}, "delegate", agent="helper")      # same id, from the sub-agent
+    journal.finish("delegate", "zz_read", agent="helper")
+    states = {(e["name"], e.get("agent", "")): e["state"] for e in journal.entries}
+    assert states == {("delegate", ""): "started", ("zz_read", "helper"): "done"}
+
+
 def test_nothing_retries_by_itself(model):
     model.extend([tool("zz_read_die")])
     rid = die_in("look")
