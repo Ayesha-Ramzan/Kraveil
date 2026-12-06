@@ -295,6 +295,62 @@ def create_app(token: str | None = None) -> Any:
                                         decided_by=label))
         return {"proposal": proposals.get(pid) or p}
 
+    # -- runs: interrupted-run recovery (engine #6) ----------------------------
+    #
+    #   GET  /api/runs?status=      {"runs": [{id, status, text, interrupted, recovery, ...}]}
+    #   GET  /api/runs/{id}         {"run": {...}}            404 for unknown AND not yours
+    #   POST /api/runs/{id}/retry   {"ok": true, "started": true, "can_confirm": bool}
+    #                               404 unknown/not yours, 409 refused (engine's plain reason)
+    # Read-only except retry, which only ever starts on the owner's click: nothing
+    # retries on load. The retried run asks through this owner's live session
+    # (same as an approved parked run); with none attached it has no confirmer
+    # and every card denies.
+
+    def _run_view(run: dict[str, Any]) -> dict[str, Any]:
+        return {k: run.get(k) for k in (
+            "id", "status", "text", "source", "created", "ended", "error", "interrupted",
+            "recovery", "retried_by", "retried_from", "profile") if k in run}
+
+    @app.get("/api/runs", dependencies=auth)
+    def api_runs(request: Request, status: str = "") -> dict[str, Any]:
+        principal = _principal_of(request)
+        return {"runs": [_run_view(r) for r in runtime.listing(status, 100)
+                         if (r.get("principal") or "") == principal]}
+
+    @app.get("/api/runs/{run_id}", dependencies=auth)
+    def api_run(run_id: str, request: Request) -> Any:
+        run = runtime.get(run_id)
+        if run is None or (run.get("principal") or "") != _principal_of(request):
+            return JSONResponse({"detail": "No such run"}, status_code=404)
+        return {"run": _run_view(run)}
+
+    @app.post("/api/runs/{run_id}/retry", dependencies=auth)
+    async def api_run_retry(run_id: str, request: Request) -> Any:
+        principal = _principal_of(request)
+        live = [h for h in app.state.sessions.items()
+                if h.principal == principal and h.client is not None]
+        confirm = live[-1].session.confirm if live else None
+        loop = asyncio.get_running_loop()
+        fut = loop.run_in_executor(None, functools.partial(
+            runtime.retry, run_id, "web", confirmer=confirm, principal=principal))
+        # runtime.retry blocks until the new run ends, but every refusal is
+        # raised before it starts: wait briefly for one, else it is running.
+        done, _ = await asyncio.wait({fut}, timeout=1.5)
+        if done:
+            exc = fut.exception()
+            if isinstance(exc, runtime.RetryRefused):
+                reason = str(exc)
+                code = 404 if reason == "no such run" else 409
+                return JSONResponse({"ok": False, "detail": reason[:1].upper() + reason[1:]},
+                                    status_code=code)
+            if exc is not None:
+                audit.record("web.run_retry_failed", run=run_id, error=type(exc).__name__)
+                return JSONResponse({"ok": False, "detail": "The retry could not start."},
+                                    status_code=500)
+        else:
+            fut.add_done_callback(lambda f: f.exception())   # never an unretrieved error
+        return {"ok": True, "started": True, "can_confirm": confirm is not None}
+
     # -- agents (the v2 UI's constellation) -----------------------------------
 
     @app.get("/api/agents", dependencies=auth)
