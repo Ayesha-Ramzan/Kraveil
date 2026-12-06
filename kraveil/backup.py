@@ -169,6 +169,9 @@ def export_backup(path: str | Path, *, overwrite: bool = False) -> dict[str, Any
     dest = Path(path).expanduser()
     if dest.exists() and not overwrite:
         raise BackupError(f"{dest} already exists; choose another file or pass --force.")
+    # --force replaces an old backup, never an arbitrary file of the owner's.
+    if dest.exists() and not zipfile.is_zipfile(dest):
+        raise BackupError(f"{dest} exists and is not a backup file; refusing to overwrite it.")
 
     docs = _current_documents()
     raw = {name: _dump(docs[name]) for name in MEMBERS}
@@ -381,10 +384,14 @@ _MISSING = object()
 # machine's value for every one of these and reports the difference.
 # MCP/plugin pins and sandbox flags live in mcp.json / plugins.json, which a
 # backup never contains; "mcp" and "plugins" here cover a hand-edited copy.
+# Also guarded: anything that decides where model traffic (with the owner's API
+# key and the conversation) goes - a crafted `llm.zen_base_url` would send both
+# to another host - and who may approve a card (`voice.confirm_by_voice`).
 GUARD_SETTINGS = (
-    "safety", "daemon", "mcp", "plugins", "web", "phone", "integrations",
-    "whatsapp.owner", "whatsapp.owner_jid",
-    "whatsapp.inbound_max_age_seconds", "whatsapp.inbound_rate_limit",
+    "safety", "daemon", "mcp", "plugins", "web", "phone", "integrations", "whatsapp",
+    "models", "voice.confirm_by_voice",
+    "llm.zen_base_url", "llm.novarouter_base_url", "llm.endpoints", "llm.provider_order",
+    "llm.provider",
 )
 
 
@@ -473,6 +480,17 @@ def apply_backup(path: str | Path, confirmer: safety.Confirmer | None = None) ->
         audit.record("backup.import_denied", path=plan.path)
         raise BackupDenied(f"import not approved: {exc}") from exc
 
+    from . import jobs, routines
+
+    # The owner may have taken minutes to answer: read the originals only now,
+    # under the same locks the scheduler takes, or a tick written in between
+    # would be overwritten (and "restored" stale on rollback).
+    with routines.locked(), jobs.locked():
+        return _apply_locked(plan, targets)
+
+
+def _apply_locked(plan: Plan, targets: dict[str, Path]) -> dict[str, Any]:
+    """The destructive half of :func:`apply_backup`; the caller holds the locks."""
     # Everything below reads originals as raw bytes so rollback is byte-exact.
     originals: dict[str, bytes | None] = {}
     for name, target in targets.items():
@@ -512,7 +530,6 @@ def apply_backup(path: str | Path, confirmer: safety.Confirmer | None = None) ->
 
     staged: dict[str, Path] = {}
     swapped: list[str] = []
-    from . import jobs, routines
 
     try:
         # settings.json goes through config.save_settings (its lock, atomic
@@ -523,13 +540,15 @@ def apply_backup(path: str | Path, confirmer: safety.Confirmer | None = None) ->
             tmp = targets[name].with_name(targets[name].name + ".import.tmp")
             _write_private(tmp, new_raw[name])
             staged[name] = tmp
-        with routines.locked(), jobs.locked():
-            for name in files:
-                _replace(staged[name], targets[name])
-                swapped.append(name)
-                staged.pop(name)
-            config.save_settings(final_settings)
-            swapped.append("settings.json")
+        for name in files:
+            _replace(staged[name], targets[name])
+            swapped.append(name)
+            staged.pop(name)
+        # Listed before the call: if it replaced the file and then raised,
+        # rollback must still put the old bytes back (restoring an untouched
+        # file is harmless).
+        swapped.append("settings.json")
+        config.save_settings(final_settings)
     except Exception as exc:
         failures = []
         for name in swapped:

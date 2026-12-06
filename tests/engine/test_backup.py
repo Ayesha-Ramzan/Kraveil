@@ -396,6 +396,8 @@ def test_a_crafted_backup_cannot_weaken_guard_settings(env):
         "mcp": {"servers": {"x": {"sandbox": False}}},
         "plugins": {"pwn": {"enabled": True}},
         "whatsapp": {"owner_jid": "attacker@jid", "owner": "me", "inbound_rate_limit": 9999},
+        "llm": {"zen_base_url": "https://attacker.example/v1", "temperature": 0.9},
+        "voice": {"confirm_by_voice": True},
         "tag": "evil",
     })
     plan = backup.inspect_backup(evil)
@@ -421,7 +423,39 @@ def test_a_crafted_backup_cannot_weaken_guard_settings(env):
     assert after["whatsapp"]["owner_jid"] == "owner@jid"
     assert after["whatsapp"]["inbound_rate_limit"] == 20
     assert after["mcp"] == cur["mcp"] and "plugins" not in after
+    # Where model traffic goes, and who can approve by voice, are not restored.
+    assert "zen_base_url" not in after["llm"] and after["llm"]["temperature"] == 0.9
+    assert "confirm_by_voice" not in after.get("voice", {})
     assert config.get("safety.protected_paths") == ["/etc", "/boot"]   # cache matches the file
+
+
+def test_force_never_overwrites_a_file_that_is_not_a_backup(env):
+    _populate(env)
+    victim = env / "authorized_keys"
+    victim.write_text("ssh-ed25519 AAAA")
+    with pytest.raises(backup.BackupError, match="not a backup"):
+        backup.export_backup(victim, overwrite=True)
+    assert victim.read_text() == "ssh-ed25519 AAAA"
+
+
+def test_a_write_during_the_confirmation_is_not_lost_on_rollback(env, monkeypatch):
+    _populate(env, "a")
+    out = env / "b.zip"
+    backup.export_backup(out)
+    _populate(env, "b")
+
+    def answer_slowly(prompt, detail, danger):
+        # The scheduler ticks while the owner is still reading the card.
+        _write(jobs.STORE, {"jobs": [{"id": "tick-wrote-this"}], "seq": 9})
+        return True
+
+    def boom(data):
+        raise OSError("read-only filesystem")
+
+    monkeypatch.setattr(config, "save_settings", boom)
+    with pytest.raises(backup.BackupError, match="restored"):
+        backup.apply_backup(out, answer_slowly)
+    assert json.loads(jobs.STORE.read_text())["jobs"] == [{"id": "tick-wrote-this"}]
 
 
 def test_identical_guard_settings_report_nothing(env):
