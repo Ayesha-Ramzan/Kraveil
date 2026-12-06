@@ -10,6 +10,7 @@ import random
 import re
 import threading
 import time
+import types
 from pathlib import Path
 
 import pytest
@@ -211,7 +212,8 @@ def test_detector_keeps_no_audio(rng):
     detector.feed(pcm(double_clap(rng)))
     assert len(detector._pending) < detector._hop                    # less than 5 ms
     assert detector._window is None or len(detector._window) <= wake.WINDOW_HOPS
-    held = [v for v in vars(detector).values() if isinstance(v, (bytes, bytearray))]
+    # The only bytes it may hold: the odd half of a split 16-bit sample.
+    held = [v for v in vars(detector).values() if isinstance(v, (bytes, bytearray)) and len(v) > 1]
     assert held == []
 
 
@@ -417,6 +419,7 @@ def test_a_pair_inside_the_cooldown_is_dropped_and_counted(listener, rng, events
     mic = FakeMic([stream])
     inst.start(mic)
     assert mic.drained.wait(5)
+    assert wait_for(lambda: inst._suppressed >= 1)         # the consumer has seen the pair
     inst.stop()
     assert seen == []
     assert events.of("wake.suppressed") and events.of("wake.suppressed")[0]["count"] >= 1
@@ -438,6 +441,7 @@ def test_no_detection_while_speaking(listener, rng, events):
 
 def test_speaking_guard_tail_after_release(listener, rng):
     listener.cfg["guard_seconds"] = 5.0
+    listener._cfg = {**listener._cfg, "guard_seconds": 5.0}
     listener.suppress("speaking")
     listener.release("speaking")                           # starts a 5 s guard
     mic = FakeMic([double_clap(rng)])
@@ -642,13 +646,14 @@ def test_nothing_is_written_to_disk(listener, rng, tmp_path, monkeypatch):
     monkeypatch.setattr(Path, "write_bytes", lambda *a, **k: writes.append("write_bytes"))
     monkeypatch.setattr(Path, "write_text", lambda *a, **k: writes.append("write_text"))
     monkeypatch.chdir(tmp_path)
+    before = sorted(p.name for p in tmp_path.rglob("*"))
     seen = []
     listener.set_callback(seen.append)
     listener.start(FakeMic([double_clap(rng)]))
     assert wait_for(lambda: seen)
     listener.stop()
     assert writes == []
-    assert list(tmp_path.iterdir()) == []
+    assert sorted(p.name for p in tmp_path.rglob("*")) == before
 
 
 def test_the_module_has_no_way_to_store_or_send_audio():
@@ -687,7 +692,7 @@ def test_the_capture_queue_is_bounded(listener, monkeypatch):
 def _voice_session(monkeypatch):
     monkeypatch.setattr(voice.VoiceConfig, "from_settings",
                         classmethod(lambda cls: cls(speak_replies=True)), raising=False)
-    return voice.VoiceSession(agent=object(), settings=voice.VoiceConfig(speak_replies=True))
+    return voice.VoiceSession(agent=types.SimpleNamespace(confirmer=None), settings=voice.VoiceConfig(speak_replies=True))
 
 
 def test_voice_session_holds_a_hard_suppression_for_its_whole_run(monkeypatch):
@@ -742,7 +747,7 @@ def test_manual_and_spoken_wake_paths_work_with_the_listener_off(monkeypatch):
     # The listener is never started here: the spoken wake word is unchanged.
     monkeypatch.setattr(voice.VoiceConfig, "from_settings",
                         classmethod(lambda cls: cls(wake_word="kraveil")), raising=False)
-    session = voice.VoiceSession(agent=object(), settings=voice.VoiceConfig(wake_word="kraveil"))
+    session = voice.VoiceSession(agent=types.SimpleNamespace(confirmer=None), settings=voice.VoiceConfig(wake_word="kraveil"))
     assert session._wake_word_ok("kraveil open firefox")[0] is True
     assert session._wake_word_ok("open firefox")[0] is False
     assert wake.status()["running"] is False
