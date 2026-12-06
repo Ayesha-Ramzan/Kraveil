@@ -559,6 +559,16 @@ def create_app(token: str | None = None) -> Any:
         audit.record("web.whatsapp_link", ok=bool(result.get("ok")))
         return result
 
+    # -- first-run setup wizard (#10) -------------------------------------------
+    #
+    #   GET /api/setup/checks   read-only snapshot for the wizard; never a key.
+    # The wizard's own state is one boolean, `setup.completed`, written through
+    # /api/settings like any setting. No endpoint here touches safety.
+
+    @app.get("/api/setup/checks", dependencies=auth)
+    def api_setup_checks() -> dict[str, Any]:
+        return _setup_checks()
+
     @app.get("/api/settings", dependencies=auth)
     def api_settings() -> dict[str, Any]:
         return {"settings": _redacted_settings()}
@@ -2152,6 +2162,61 @@ def _whatsapp_state() -> dict[str, Any]:
     code = str(state.pop("qr", ""))
     state["qr_modules"] = whatsapp.qr_modules(code) if code else []
     return state
+
+
+def _setup_checks() -> dict[str, Any]:
+    """Everything the setup wizard shows, in one read-only snapshot.
+
+    Each section is computed on its own and a failure becomes ``error`` on that
+    section only: a diagnostic that dies on one probe would leave the wizard
+    with nothing to show on exactly the machine that needs it. No value here is
+    a key; providers appear as configured / not configured.
+    """
+    from .platform import detect
+
+    out: dict[str, Any] = {"completed": bool(config.get("setup.completed"))}
+
+    usable: list[str] = []
+    try:
+        from . import llm
+
+        facade = llm.client()
+        usable = [str(n) for n in facade.providers()]
+        out["providers"] = {"usable": usable, "status": facade.status().splitlines()[0]}
+    except Exception as exc:
+        out["providers"] = {"usable": [], "status": "", "error": type(exc).__name__}
+
+    try:
+        env = detect.environment()
+        out["desktop"] = {
+            "summary": env.summary(),
+            "missing": [
+                {"capability": cap, "tool": tool,
+                 "hint": f"sudo pacman -S {package}"}
+                for cap, tool, package in detect.missing_report()
+            ],
+        }
+    except Exception as exc:
+        out["desktop"] = {"summary": "", "missing": [], "error": type(exc).__name__}
+
+    try:
+        voice = _voice_snapshot()
+        out["voice"] = {k: voice[k] for k in
+                        ("stt_backend", "stt_status", "tts_available", "live_configured")}
+    except Exception as exc:
+        out["voice"] = {"error": type(exc).__name__}
+
+    try:
+        from . import phone
+
+        out["phones"] = len(phone.list_devices())
+    except Exception:
+        out["phones"] = 0
+
+    # First run = never completed AND nothing can answer yet. An existing user
+    # with a working provider must never see the wizard pop up.
+    out["first_run"] = not out["completed"] and not usable
+    return out
 
 
 def _voice_snapshot(*, probe: bool = False) -> dict[str, Any]:
