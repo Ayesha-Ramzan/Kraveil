@@ -22,7 +22,14 @@ export interface MissingTool {
   hint: string;
 }
 
+export interface ProviderChoice {
+  id: string;
+  label: string;
+  hasKey: boolean;
+}
+
 export interface Checks {
+  choices: ProviderChoice[];
   firstRun: boolean;
   completed: boolean;
   usable: string[];
@@ -51,7 +58,12 @@ export function parseChecks(raw: unknown): Checks {
     .map(obj)
     .map((m) => ({ capability: str(m.capability, 60), tool: str(m.tool, 80), hint: str(m.hint, 120) }))
     .filter((m) => m.capability);
+  const choices = (Array.isArray(providers.choices) ? providers.choices : [])
+    .map(obj)
+    .map((c) => ({ id: str(c.id, 40), label: str(c.label, 60), hasKey: c.has_key === true }))
+    .filter((c) => c.id);
   return {
+    choices,
     // Only an explicit true opens the wizard on its own.
     firstRun: r.first_run === true,
     completed: r.completed === true,
@@ -91,14 +103,14 @@ export function modelAdvice(checks: Checks | null): Advice | null {
     return {
       what: "Kraveil could not read the model providers.",
       cause: "The server failed while listing them.",
-      fix: "Run `kraveil doctor` in a terminal, then press Re-check.",
+      fix: "Run `kraveil doctor` in a terminal, then press Retry.",
     };
   }
   if (checks.usable.length > 0) return null;
   return {
     what: "No model provider is set up yet.",
     cause: "There is no API key and no signed-in Cline.",
-    fix: "Add a key for one provider (Gemini is the quickest), or run `cline auth`, then press Re-check.",
+    fix: "Add a key for one provider (Gemini is the quickest), or run `cline auth`, then press Retry.",
   };
 }
 
@@ -205,4 +217,36 @@ export function summary(
       text: checks && checks.phones > 0 ? `${checks.phones} phone(s) paired.` : phoneSkipped ? "Skipped." : "Not paired.",
     },
   ];
+}
+
+export interface TestResult {
+  ok: boolean;
+  category: string;
+  message: string;
+}
+
+/** The server's answer to Test, or a plain failure when it was not an answer. */
+export function parseTest(raw: unknown, error = ""): TestResult {
+  if (error) {
+    return { ok: false, category: "client", message: `Could not run the test: ${error}. Press Test again.` };
+  }
+  const r = obj(raw);
+  if (typeof r.ok !== "boolean" || typeof r.message !== "string") {
+    return { ok: false, category: "client", message: "The server did not answer the test. Press Test again." };
+  }
+  return { ok: r.ok, category: str(r.category, 30), message: str(r.message, 300) };
+}
+
+/** What to say after Save. Never repeats the key; only "saved". */
+export function saveNote(raw: unknown, error = ""): { ok: boolean; message: string } {
+  if (error) return { ok: false, message: error };
+  const r = obj(raw);
+  if (r.saved !== true) return { ok: false, message: "The server did not confirm the save. Press Save again." };
+  return r.shadowed === true
+    ? {
+        ok: true,
+        message:
+          "Saved ✓ — but an environment variable for this provider overrides it, so Test uses that key. Unset the variable (and restart Kraveil) to use the saved one.",
+      }
+    : { ok: true, message: "Saved ✓" };
 }

@@ -71,3 +71,27 @@ test("summary is honest about what was skipped or broken", () => {
   const good = summary(parseChecks(raw({ providers: { usable: ["gemini"] }, desktop: { missing: [] }, phones: 2 })), "ok", false);
   assert.deepEqual(good.map((x) => x.state), ["ok", "ok", "ok", "ok"]);
 });
+
+import { parseTest, saveNote } from "./setup.ts";
+
+test("provider choices parse defensively", () => {
+  const c = parseChecks(raw({ providers: { usable: [], choices: [{ id: "gemini", label: "Google Gemini", has_key: true }, { label: "no id" }, 7] } }));
+  assert.deepEqual(c.choices, [{ id: "gemini", label: "Google Gemini", hasKey: true }]);
+  assert.deepEqual(parseChecks(raw()).choices, []);
+});
+
+test("test result: server answer, lost answer, and garbage never read as success", () => {
+  assert.equal(parseTest({ ok: true, category: "ok", message: "works" }).ok, true);
+  assert.equal(parseTest({ ok: false, category: "bad_key", message: "rejected" }).category, "bad_key");
+  assert.equal(parseTest(null, "signal timed out").ok, false);
+  assert.match(parseTest(null, "signal timed out").message, /Test again/);
+  assert.equal(parseTest({ ok: "true", message: "x" }).ok, false);
+  assert.equal(parseTest({}).ok, false);
+});
+
+test("save note says saved, never the key, and flags an environment override", () => {
+  assert.equal(saveNote({ saved: true, shadowed: false }).message, "Saved ✓");
+  assert.match(saveNote({ saved: true, shadowed: true }).message, /environment variable/);
+  assert.equal(saveNote({}).ok, false);
+  assert.equal(saveNote(null, "The key is empty").message, "The key is empty");
+});

@@ -25,13 +25,18 @@ import {
   modelAdvice,
   modelStepOk,
   parseChecks,
+  parseTest,
+  saveNote,
   STEPS,
   summary,
   type Advice,
+  type Checks,
   type StepId,
+  type TestResult,
 } from "@/lib/setup";
+import { api } from "@/lib/session";
 import { useResource } from "@/lib/useApi";
-import { Button, Spinner } from "./ui";
+import { Button, Input, Spinner } from "./ui";
 import { PhonesView } from "./PhonesView";
 
 const CHECKS_DEADLINE_MS = 12_000;
@@ -191,6 +196,152 @@ function MicStep({
   );
 }
 
+const SAVE_DEADLINE_MS = 15_000;
+const TEST_DEADLINE_MS = 40_000;      // the server answers within 30 s, always
+
+/**
+ * Pick a provider, paste its key, Save, Test.
+ *
+ * The key lives in this component's state only until Save answers; it is then
+ * cleared and the UI only ever says "Saved ✓". It is never logged, shown again
+ * or kept in a URL. Both requests have a deadline and one latch, so a lost
+ * reply or a double click cannot wedge the step.
+ */
+function ModelStep({
+  checks,
+  advice,
+  onRecheck,
+}: {
+  checks: Checks;
+  advice: Advice | null;
+  onRecheck: () => void;
+}) {
+  const [provider, setProvider] = useState(
+    () => (checks.choices.find((c) => !c.hasKey) ?? checks.choices[0])?.id ?? "",
+  );
+  const [key, setKey] = useState("");
+  const [busy, setBusy] = useState<"" | "save" | "test">("");
+  const [saved, setSaved] = useState<{ ok: boolean; message: string } | null>(null);
+  const [tested, setTested] = useState<TestResult | null>(null);
+  const latch = useRef(false);
+  const chosen = checks.choices.find((c) => c.id === provider);
+
+  const call = async <T,>(path: string, body: unknown, deadline: number): Promise<{ data: T | null; error: string }> => {
+    try {
+      const data = await api<T>(path, {
+        method: "POST",
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(deadline),
+      });
+      return { data, error: "" };
+    } catch (exc) {
+      return { data: null, error: exc instanceof Error ? exc.message : String(exc) };
+    }
+  };
+
+  const save = async () => {
+    if (latch.current) return;
+    if (!key.trim()) {
+      setSaved({ ok: false, message: "Paste the key first." });
+      return;
+    }
+    latch.current = true;
+    setBusy("save");
+    setTested(null);
+    try {
+      const { data, error } = await call<unknown>("/api/setup/key", { provider, key }, SAVE_DEADLINE_MS);
+      const note = saveNote(data, error);
+      setSaved(note);
+      if (note.ok) {
+        setKey("");                       // the secret does not outlive the request
+        onRecheck();
+      }
+    } finally {
+      latch.current = false;
+      setBusy("");
+    }
+  };
+
+  const test = async () => {
+    if (latch.current) return;
+    latch.current = true;
+    setBusy("test");
+    try {
+      const { data, error } = await call<unknown>("/api/setup/test-provider", { provider }, TEST_DEADLINE_MS);
+      const result = parseTest(data, error);
+      setTested(result);
+      if (result.ok) onRecheck();
+    } finally {
+      latch.current = false;
+      setBusy("");
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-3">
+      <h3 className="text-[length:var(--text-md)] font-semibold">Model provider</h3>
+      {modelStepOk(checks) ? (
+        <p role="status" className="text-[length:var(--text-sm)]" style={{ color: "var(--text)" }}>
+          Ready: {checks.usable.join(", ")}. Kraveil can answer.
+        </p>
+      ) : (
+        advice && <AdviceBlock advice={advice} onRetry={onRecheck} />
+      )}
+
+      {checks.choices.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <label className="text-[length:var(--text-xs)] text-[var(--text-muted)]" htmlFor="setup-provider">
+            Provider
+          </label>
+          <select
+            id="setup-provider"
+            value={provider}
+            onChange={(e) => { setProvider(e.target.value); setSaved(null); setTested(null); }}
+            className="rounded-[var(--radius-full)] border border-[var(--border-strong)] bg-[var(--surface-sunken)] px-3.5 py-1.5 text-[length:var(--text-sm)] max-sm:min-h-10"
+          >
+            {checks.choices.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.label}{c.hasKey ? " — key set" : ""}
+              </option>
+            ))}
+          </select>
+          <Input
+            secret
+            label="API key"
+            value={key}
+            onChange={setKey}
+            onEnter={() => void save()}
+            placeholder={chosen?.hasKey ? "Paste a new key to replace the stored one" : "Paste the API key"}
+            mono
+            className="w-full"
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <Button onClick={() => void save()} disabled={busy !== ""} variant="primary">
+              {busy === "save" ? "Saving…" : "Save key"}
+            </Button>
+            <Button onClick={() => void test()} disabled={busy !== "" || !chosen?.hasKey}>
+              {busy === "test" ? "Testing…" : "Test"}
+            </Button>
+          </div>
+          {saved && (
+            <p role="status" className="text-[length:var(--text-xs)]" style={{ color: saved.ok ? "var(--text)" : "var(--critical)" }}>
+              {saved.message}
+            </p>
+          )}
+          {tested && (
+            <p role="status" className="text-[length:var(--text-sm)]" style={{ color: tested.ok ? "var(--text)" : "var(--moderate)" }}>
+              {tested.ok ? "✓ " : ""}{tested.message}
+            </p>
+          )}
+          <p className="text-[length:var(--text-xs)] text-[var(--text-faint)]">
+            The key is stored on this computer only (mode 0600) and is never shown again. Test makes one tiny request to the provider.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function SetupWizard({ onFinish }: { onFinish: () => void }) {
   const checks = useResource<unknown>("/api/setup/checks", 0, CHECKS_DEADLINE_MS);
   const [step, setStep] = useState<StepId>("model");
@@ -237,16 +388,7 @@ export function SetupWizard({ onFinish }: { onFinish: () => void }) {
         ) : checks.loading && !parsed ? (
           <Spinner label="Checking this computer…" />
         ) : step === "model" ? (
-          <div className="flex flex-col gap-3">
-            <h3 className="text-[length:var(--text-md)] font-semibold">Model provider</h3>
-            {modelStepOk(parsed) ? (
-              <p role="status" className="text-[length:var(--text-sm)]" style={{ color: "var(--text)" }}>
-                Ready: {parsed!.usable.join(", ")}. Kraveil can answer.
-              </p>
-            ) : (
-              model && <AdviceBlock advice={model} onRetry={recheck} />
-            )}
-          </div>
+          parsed && <ModelStep checks={parsed} advice={model} onRecheck={recheck} />
         ) : step === "mic" ? (
           <div className="flex flex-col gap-3">
             <h3 className="text-[length:var(--text-md)] font-semibold">Microphone</h3>

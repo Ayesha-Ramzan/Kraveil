@@ -352,6 +352,8 @@ export function Input({
   onEnter,
   mono,
   className,
+  secret,
+  label,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -359,9 +361,16 @@ export function Input({
   onEnter?: () => void;
   mono?: boolean;
   className?: string;
+  /** A credential: masked, and kept away from autofill and spell-check. */
+  secret?: boolean;
+  label?: string;
 }) {
   return (
     <input
+      type={secret ? "password" : undefined}
+      autoComplete={secret ? "off" : undefined}
+      spellCheck={secret ? false : undefined}
+      aria-label={label}
       value={value}
       placeholder={placeholder}
       onChange={(event) => onChange(event.target.value)}
