@@ -418,12 +418,40 @@ class VoiceSession:
         remainder = (text[:index] + text[index + len(wake):]).strip(" ,.!?")
         return True, remainder or text
 
+    def _deaf_offline(self) -> bool:
+        """True (after saying why) when no model is reachable and no offline-capable
+        speech recognition is installed, so nothing the owner says can be heard."""
+        from . import llm, offline
+
+        try:
+            down = bool(llm.client().model_unavailable())
+        except Exception:
+            down = False
+        # Only when there is no recogniser at all: a Gemini-only one may still
+        # work, and a failing transcription is reported by listen_once.
+        if not down or stt.backend_name():
+            return False
+        audit.record("voice.offline_no_stt")
+        self._emit("error", offline.SPEECH_MISSING)
+        try:
+            self.say(offline.SPEECH_MISSING, blocking=True)
+        except Exception:
+            pass                               # no voice available: the text above is the answer
+        return True
+
     def run(self, greeting: str = "") -> int:
         """Run until stopped. Returns the number of exchanges handled."""
         ok, problems = readiness()
         if not ok:
             for problem in problems:
                 self._emit("error", problem)
+        # Offline (#8) the typed commands still work and local speech would let
+        # the owner speak them; without a local recogniser (Gemini STT needs the
+        # network) say so plainly, aloud if there is a voice, instead of failing
+        # silently. The wake/listen flow below is untouched.
+        if self._deaf_offline():
+            return 0
+        if not ok:
             return 0
 
         audit.record("voice.session_start", mode="local")
