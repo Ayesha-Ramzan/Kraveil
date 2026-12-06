@@ -6,10 +6,14 @@ repository checkout.
 
 from __future__ import annotations
 
+import contextlib
 import copy
+import fcntl
 import json
 import os
+import re
 import sys
+import tempfile
 import threading
 from pathlib import Path
 from typing import Any
@@ -478,6 +482,134 @@ def api_key(name: str) -> str:
         if value:
             return value
     return api_keys().get(name, "")
+
+
+# --------------------------------------------------------------------------
+# Storing a provider key (#16) - the one safe writer, for the setup wizard
+# --------------------------------------------------------------------------
+
+BUILTIN_KEY_NAMES = (
+    "gemini_api_key",
+    "openrouter_api_key",
+    "novarouter_api_key",
+    "opencode_zen_api_key",
+    "anthropic_api_key",
+)
+_KEY_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
+_keys_write_lock = threading.Lock()
+
+
+class KeyStoreError(ValueError):
+    """The key store cannot be updated safely. The message never holds a key."""
+
+
+def allowed_key_names() -> list[str]:
+    """Key names ``set_api_key`` accepts: the built-in providers plus the key
+    name of every configured OpenAI-compatible endpoint (``llm.endpoints``)."""
+    names = list(BUILTIN_KEY_NAMES)
+    endpoints = get("llm.endpoints")
+    if isinstance(endpoints, dict):
+        for spec in endpoints.values():
+            name = spec.get("key") if isinstance(spec, dict) else None
+            if isinstance(name, str) and _KEY_NAME_RE.match(name) and name not in names:
+                names.append(name)
+    return names
+
+
+def provider_key_status() -> dict[str, bool]:
+    """Which allowed keys are present (file or environment). Never a value."""
+    return {name: bool(api_key(name)) for name in allowed_key_names()}
+
+
+def _read_keys_strict(path: Path) -> dict[str, Any]:
+    """The existing key file, or refuse. ``_read_api_keys_file`` treats a broken
+    file as empty, which is right for reading and wrong for writing: saving one
+    key on top of it would destroy every other key the owner has."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return {}
+    except OSError as exc:
+        raise KeyStoreError(
+            f"api_keys.json cannot be read ({exc.strerror or type(exc).__name__}); "
+            "nothing was changed"
+        ) from None
+    except UnicodeDecodeError:
+        # Its message quotes the offending bytes: do not let them escape.
+        text = ""
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        data = None
+    if not isinstance(data, dict):
+        # No parser detail here: its position can point into a secret.
+        raise KeyStoreError(
+            "api_keys.json is not a valid JSON object; fix or remove it, "
+            "nothing was changed"
+        )
+    return data
+
+
+def set_api_key(name: str, value: str) -> None:
+    """Store one provider key in ``api_keys.json`` (0600, atomic).
+
+    The only sanctioned writer of that file. It is deliberately not a skill:
+    a model must never be able to call it. Nothing here logs, audits or
+    returns the value, and no exception message contains it.
+    """
+    # The name is not echoed: a caller that mixed up its arguments would be
+    # printing the secret into an error.
+    if not isinstance(name, str) or name not in allowed_key_names():
+        raise ValueError("not an allowed key name")
+    if not isinstance(value, str):
+        raise ValueError("the key must be text")
+    secret = value.strip()
+    if not secret:
+        raise ValueError("the key is empty")
+    # A newline or control character inside a key would be sent in an HTTP
+    # header; refuse it rather than store something that corrupts requests.
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in secret):
+        raise ValueError("the key contains control characters")
+    # Provider keys are ASCII. A non-ASCII character fails later, inside the
+    # HTTP client, with an error that quotes it.
+    if not secret.isascii():
+        raise ValueError("the key contains non-ASCII characters")
+
+    path = CONFIG_DIR / "api_keys.json"
+    CONFIG_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+    # The installer, the CLI and `kraveil serve` are separate processes: an
+    # in-process lock alone lets two read-modify-write cycles interleave and
+    # the later rename silently drops the other's key.
+    with _keys_write_lock, open(CONFIG_DIR / ".api_keys.lock", "a") as lock_file:
+        fcntl.flock(lock_file, fcntl.LOCK_EX)
+        keys = _read_keys_strict(path)
+        keys[name] = secret
+        payload = (json.dumps(keys, indent=2, sort_keys=True) + "\n").encode("utf-8")
+        fd, tmp = tempfile.mkstemp(dir=CONFIG_DIR, prefix=".api_keys.", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "wb") as handle:
+                os.fchmod(handle.fileno(), 0o600)
+                handle.write(payload)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(tmp, path)
+        except BaseException:
+            with contextlib.suppress(OSError):
+                os.unlink(tmp)
+            raise
+        # Make the rename itself durable.
+        with contextlib.suppress(OSError):
+            dir_fd = os.open(CONFIG_DIR, os.O_RDONLY)
+            try:
+                os.fsync(dir_fd)
+            finally:
+                os.close(dir_fd)
+        # api_keys() re-reads the file on every call, so nothing is stale; only
+        # the once-per-error warning memo needs forgetting.
+        _warned_keys_files.clear()
+    from . import audit    # audit imports config
+
+    audit.record("config.api_key_set", name=name)
 
 
 # --------------------------------------------------------------------------
