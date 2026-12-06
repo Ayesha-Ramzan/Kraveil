@@ -78,7 +78,7 @@ Merged since: #197–#210. **System-ops harness upgrade** (plan `kb/plans/system
 - superpowers plugin: locked system-wide; only `brainstorming` is enabled, and only when the owner asks (`~/.claude/hooks/superpowers-lock.sh`).
 
 ## Renamed to Kraveil (owner 2026-12-04)
-- Full rename Kravein → Kraveil (package, CLI, config dirs, env vars, web, Android `com.kraveil.connect`); the phone app needs reinstall + pairing. Unchanged: niri laptop ssh alias and remote path, `.claude/settings.json` allow rule (owner edits). `origin` = Ayesha-Ramzan/Kraveil (private); `tayyab` remote has push disabled.
+- Full rename Kravein → Kraveil (package, CLI, config dirs, env vars, web, Android `com.kraveil.connect`); the phone app needs reinstall + pairing. Unchanged: niri laptop ssh alias and remote path, `.claude/settings.json` allow rule (owner edits). `origin` = Ayesha-Ramzan/Kraveil (private), the only remote; owner and sole reviewer = Ayesha.
 
 ## Blockers
 - None.
