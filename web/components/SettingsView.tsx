@@ -273,7 +273,13 @@ function EditableRow({
   );
 }
 
-export function SettingsView({ policy }: { policy: PolicyState }) {
+export function SettingsView({
+  policy,
+  onRunSetup,
+}: {
+  policy: PolicyState;
+  onRunSetup?: () => void;
+}) {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -394,6 +400,19 @@ export function SettingsView({ policy }: { policy: PolicyState }) {
             }}
           >
             {error}
+          </div>
+        )}
+
+        {onRunSetup && (
+          <div className="mb-4">
+            <Panel title="Setup">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-[length:var(--text-sm)] text-[var(--text-muted)]">
+                  Check the model provider, microphone and desktop tools, and pair the phone app.
+                </p>
+                <Button onClick={onRunSetup}>Run setup again</Button>
+              </div>
+            </Panel>
           </div>
         )}
 

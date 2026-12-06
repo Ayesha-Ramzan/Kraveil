@@ -1,0 +1,208 @@
+/**
+ * First-run setup wizard (#10): pure logic.
+ *
+ * The server owns what is true (`GET /api/setup/checks`); this file parses it
+ * defensively, decides when the wizard opens, and words every failure as
+ * "what failed, the likely cause, what to do". Nothing here holds a key.
+ */
+
+export type StepId = "model" | "mic" | "desktop" | "phone" | "done";
+
+export const STEPS: { id: StepId; label: string; optional: boolean }[] = [
+  { id: "model", label: "Model", optional: false },
+  { id: "mic", label: "Microphone", optional: true },
+  { id: "desktop", label: "Desktop", optional: true },
+  { id: "phone", label: "Android", optional: true },
+  { id: "done", label: "Done", optional: false },
+];
+
+export interface MissingTool {
+  capability: string;
+  tool: string;
+  hint: string;
+}
+
+export interface Checks {
+  firstRun: boolean;
+  completed: boolean;
+  usable: string[];
+  providerStatus: string;
+  providerError: boolean;
+  desktopSummary: string;
+  missing: MissingTool[];
+  desktopError: boolean;
+  sttBackend: string;
+  sttStatus: string;
+  tts: boolean;
+  liveConfigured: boolean;
+  phones: number;
+}
+
+const str = (v: unknown, max = 200): string => (typeof v === "string" ? v.slice(0, max) : "");
+const obj = (v: unknown): Record<string, unknown> =>
+  v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+
+export function parseChecks(raw: unknown): Checks {
+  const r = obj(raw);
+  const providers = obj(r.providers);
+  const desktop = obj(r.desktop);
+  const voice = obj(r.voice);
+  const missing = (Array.isArray(desktop.missing) ? desktop.missing : [])
+    .map(obj)
+    .map((m) => ({ capability: str(m.capability, 60), tool: str(m.tool, 80), hint: str(m.hint, 120) }))
+    .filter((m) => m.capability);
+  return {
+    // Only an explicit true opens the wizard on its own.
+    firstRun: r.first_run === true,
+    completed: r.completed === true,
+    usable: (Array.isArray(providers.usable) ? providers.usable : []).map((p) => str(p, 40)).filter(Boolean),
+    providerStatus: str(providers.status),
+    providerError: typeof providers.error === "string",
+    desktopSummary: str(desktop.summary),
+    missing,
+    desktopError: typeof desktop.error === "string",
+    sttBackend: str(voice.stt_backend, 60),
+    sttStatus: str(voice.stt_status),
+    tts: voice.tts_available === true,
+    liveConfigured: voice.live_configured === true,
+    phones: typeof r.phones === "number" ? r.phones : 0,
+  };
+}
+
+/** Auto-open on first run only, and never again once dismissed this session. */
+export function shouldAutoOpen(checks: Checks | null, dismissed: boolean): boolean {
+  return !!checks && checks.firstRun && !dismissed;
+}
+
+/** The model step may be passed once any provider can answer; nothing else gates. */
+export function modelStepOk(checks: Checks | null): boolean {
+  return !!checks && checks.usable.length > 0;
+}
+
+export interface Advice {
+  what: string;
+  cause: string;
+  fix: string;
+}
+
+export function modelAdvice(checks: Checks | null): Advice | null {
+  if (!checks) return null;
+  if (checks.providerError) {
+    return {
+      what: "Kraveil could not read the model providers.",
+      cause: "The server failed while listing them.",
+      fix: "Run `kraveil doctor` in a terminal, then press Re-check.",
+    };
+  }
+  if (checks.usable.length > 0) return null;
+  return {
+    what: "No model provider is set up yet.",
+    cause: "There is no API key and no signed-in Cline.",
+    fix: "Add a key for one provider (Gemini is the quickest), or run `cline auth`, then press Re-check.",
+  };
+}
+
+/** One advice block per missing capability, with the exact install command. */
+export function desktopAdvice(checks: Checks | null): Advice[] {
+  if (!checks) return [];
+  if (checks.desktopError) {
+    return [{
+      what: "The desktop could not be checked.",
+      cause: "The server failed while detecting the compositor and tools.",
+      fix: "Run `kraveil doctor` in a terminal.",
+    }];
+  }
+  return checks.missing.map((m) => ({
+    what: `${m.capability} is not available.`,
+    cause: `Needs ${m.tool}.`,
+    fix: m.hint,
+  }));
+}
+
+/** Microphone failures from `getUserMedia`, in plain words. */
+export function micFailure(name: string, secure: boolean): Advice {
+  if (!secure) {
+    return {
+      what: "The browser will not open the microphone on this address.",
+      cause: "Browsers only allow it on localhost or https, and this page is plain http on a network address.",
+      fix: "Open Kraveil as http://127.0.0.1:8787 on this computer, or skip this step: voice from your phone does not use the browser.",
+    };
+  }
+  switch (name) {
+    case "NotAllowedError":
+    case "SecurityError":
+      return {
+        what: "Microphone access was blocked.",
+        cause: "The browser permission for this page is set to block.",
+        fix: "Allow the microphone in the address-bar site settings, then press Retry.",
+      };
+    case "NotFoundError":
+    case "OverconstrainedError":
+      return {
+        what: "No microphone was found.",
+        cause: "No input device is connected or the system has muted it.",
+        fix: "Plug in or enable a microphone, then press Retry.",
+      };
+    case "NotReadableError":
+    case "AbortError":
+      return {
+        what: "The microphone could not be opened.",
+        cause: "Another program is probably using it.",
+        fix: "Close other apps that record audio, then press Retry.",
+      };
+    default:
+      return {
+        what: "The microphone test failed.",
+        cause: name ? `The browser reported ${name}.` : "The browser gave no reason.",
+        fix: "Press Retry, or skip this step.",
+      };
+  }
+}
+
+/** Loudness 0..1 from byte time-domain samples (128 is silence). */
+export function micLevel(samples: ArrayLike<number>): number {
+  if (!samples.length) return 0;
+  let sum = 0;
+  for (let i = 0; i < samples.length; i += 1) {
+    const centred = (samples[i] - 128) / 128;
+    sum += centred * centred;
+  }
+  // Speech sits well below full scale; scale so ordinary talking fills most of the bar.
+  return Math.min(1, Math.sqrt(sum / samples.length) * 3);
+}
+
+/** Heard something clearly above the noise floor at least once. */
+export const HEARD_LEVEL = 0.08;
+
+/** The "Done" page: one honest line per step. */
+export function summary(
+  checks: Checks | null,
+  mic: "ok" | "skipped" | "failed" | "untested",
+  phoneSkipped: boolean,
+): { label: string; state: "ok" | "warn" | "skipped"; text: string }[] {
+  const model = modelStepOk(checks);
+  return [
+    {
+      label: "Model",
+      state: model ? "ok" : "warn",
+      text: model ? `Ready: ${checks!.usable.join(", ")}` : "No provider yet. Kraveil cannot answer until you add one.",
+    },
+    {
+      label: "Microphone",
+      state: mic === "ok" ? "ok" : mic === "failed" ? "warn" : "skipped",
+      text: mic === "ok" ? "Heard you." : mic === "failed" ? "Not working yet." : "Skipped.",
+    },
+    {
+      label: "Desktop",
+      state: checks && checks.missing.length === 0 && !checks.desktopError ? "ok" : "warn",
+      text: !checks || checks.desktopError ? "Could not be checked."
+        : checks.missing.length === 0 ? "All capabilities present."
+        : `Missing: ${checks.missing.map((m) => m.capability).join(", ")}.`,
+    },
+    {
+      label: "Android",
+      state: checks && checks.phones > 0 ? "ok" : "skipped",
+      text: checks && checks.phones > 0 ? `${checks.phones} phone(s) paired.` : phoneSkipped ? "Skipped." : "Not paired.",
+    },
+  ];
+}

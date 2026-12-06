@@ -20,7 +20,7 @@ export interface Resource<T> {
  * a previous path overwriting a newer one — both show up as "the panel shows
  * the wrong thing after you click around quickly".
  */
-export function useResource<T>(path: string, pollMs = 0): Resource<T> {
+export function useResource<T>(path: string, pollMs = 0, deadlineMs = 0): Resource<T> {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -29,7 +29,12 @@ export function useResource<T>(path: string, pollMs = 0): Resource<T> {
   const load = useCallback(async () => {
     const ticket = ++requestRef.current;
     try {
-      const value = await api<T>(path);
+      // `deadlineMs` > 0: a lost response ends as an error the UI can retry,
+      // never as a spinner that lasts forever.
+      const value = await api<T>(
+        path,
+        deadlineMs > 0 ? { signal: AbortSignal.timeout(deadlineMs) } : undefined,
+      );
       if (ticket !== requestRef.current) return;   // superseded
       setData(value);
       setError("");
@@ -39,7 +44,7 @@ export function useResource<T>(path: string, pollMs = 0): Resource<T> {
     } finally {
       if (ticket === requestRef.current) setLoading(false);
     }
-  }, [path]);
+  }, [path, deadlineMs]);
 
   useEffect(() => {
     setLoading(true);
