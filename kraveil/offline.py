@@ -93,17 +93,25 @@ _CONJUNCTION = re.compile(r"(?:\b(?:and|then|also|aur|phir|fir)\b|;|&)")
 # Targets (app / window names)
 # ---------------------------------------------------------------------------
 
+_STOPWORDS = {"on", "up", "to", "the", "a", "an", "it", "this", "that", "me", "ko", "par", "pe", "per",
+              "mein", "me", "app", "window", "sleep", "bed"}
+# Text that would be silently "cleaned" into a command if we let it (`open $(reboot)`):
+# refuse it instead. A shell, a pipe or a redirect is never an app name.
+_SHELLISH = re.compile(r"[$`|<>\\(){}\[\]]")
+
 _NAME_OK = re.compile(r"^[\w][\w .+\-]{0,38}$")
 
 
 def _target(raw: str) -> str | None:
     """A plain app or window name, or None. Paths and URLs are not names:
     offline we open apps by name, nothing else."""
-    name = re.sub(r"^(?:the|my|app|application|program)\s+", "", raw.strip())
+    name = re.sub(r"^(?:up\s+)?(?:the|my|app|application|program)\s+", "", raw.strip())
     name = re.sub(r"\s+(?:app|application|program|window)$", "", name).strip()
     if not name or "/" in name or "://" in name or name.startswith(("~", "-", ".")):
         return None
-    if not _NAME_OK.match(name) or len(name.split()) > 4:
+    if not _NAME_OK.match(name) or len(name.split()) > 4 or len(name) < 2:
+        return None
+    if set(name.split()) <= _STOPWORDS:
         return None
     return name
 
@@ -112,15 +120,14 @@ def _target(raw: str) -> str | None:
 # The three grammars
 # ---------------------------------------------------------------------------
 
-_OPEN_EN = re.compile(r"^(?:open|launch|start|run|fire up)(?:\s+(?:up\s+)?(.*))?$")
+_OPEN_EN = re.compile(r"^(?:open|launch)(?:\s+(?:up\s+)?(.*))?$")
 _OPEN_UR = re.compile(
     r"^(.+?)\s+(?:ko\s+)?(?:kholo|khol\s+do|khol\s+dein|khol\s+den|kholein|chalao|chala\s+do|"
     r"chalu\s+karo|chalu\s+kar\s+do|(?:start|launch|open)\s+(?:karo|kar\s+do))$")
 
-_SWITCH_EN = re.compile(
-    r"^(?:switch|go|jump|change|move|flip)\s+(?:over\s+)?(?:back\s+)?to(?:\s+(.*))?$")
+_SWITCH_EN = re.compile(r"^switch\s+(?:over\s+)?(?:back\s+)?to(?:\s+(.*))?$")
 _FOCUS_EN = re.compile(r"^(?:focus|raise)(?:\s+(?:on\s+)?(.*))?$")
-_BRING_EN = re.compile(r"^(?:show|bring|bring\s+up)\s+(?:me\s+)?(.+?)\s+(?:window|to\s+(?:the\s+)?front)$")
+_BRING_EN = re.compile(r"^(?:show|bring\s+up|bring)\s+(?:me\s+)?(.+?)\s+(?:window|to\s+(?:the\s+)?front)$")
 _SWITCH_UR = re.compile(
     r"^(.+?)\s+(?:window\s+)?(?:par|pe|per|ko|mein|me)\s+(?:switch\s+karo|switch\s+kar\s+do|jao|jaao|"
     r"chalo|focus\s+karo|focus\s+kar\s+do|le\s+jao)$")
@@ -134,6 +141,9 @@ _DOWN = {"down", "decrease", "lower", "reduce", "quieter", "softer", "kam", "kum
 _UNMUTE = re.compile(r"\bunmute\b|\b(?:volume|sound|awaz|awaaz|aawaz|avaz)\s+(?:on|chalu|wapas)\b")
 _MUTE = re.compile(r"\bmute\b|\bsilence\b|\bkhamosh\b|\bchup\b|"
                    r"\b(?:volume|sound|awaz|awaaz|aawaz|avaz)\s+(?:band|off)\b")
+_FOREIGN_VERBS = {"close", "kill", "delete", "remove", "send", "open", "launch", "start", "run",
+                  "stop", "shutdown", "shut", "reboot", "restart", "erase", "install", "uninstall",
+                  "write", "create", "copy", "move", "download", "rename", "format", "lock"}
 _QUESTION = {"what", "whats", "what's", "how", "why", "which", "where", "kya", "kitni", "kitna",
              "kaun", "kab", "kyun", "kahan"}
 _NUMBER = re.compile(r"\b(\d{1,3})\s*(?:%|percent|prasent|fisad)?(?!\d)")
@@ -144,6 +154,10 @@ def _volume(t: str) -> Parsed | None:
     has_noun = bool(_VOL_NOUN.search(t)) or bool(words & {"louder", "quieter", "softer", "mute", "unmute"})
     if not (has_noun or _MUTE.search(t) or _UNMUTE.search(t)):
         return None
+    if words & _FOREIGN_VERBS:
+        return None                       # "close firefox mute" is not a volume command
+    if re.search(r"-\s*\d", t):
+        return Clarify("Volume goes from 0 to 100. Which number?")
     ask = Clarify("Volume: up, down, mute, unmute, or set to a number from 0 to 100?")
     up, down = bool(words & _UP), bool(words & _DOWN)
     unmute, mute = bool(_UNMUTE.search(t)), bool(_MUTE.search(t))
@@ -184,6 +198,8 @@ def _single(t: str) -> Parsed:
         name = _target(raw)
         if name is None:
             return Unsupported()
+        if _VOL_NOUN.search(name):
+            return Clarify("Volume: up, down, mute, unmute, or set to a number from 0 to 100?")
         return Intent("open_app", {"app_name": name})
 
     m = (_SWITCH_EN.match(t) or _FOCUS_EN.match(t) or _BRING_EN.match(t)
@@ -203,6 +219,8 @@ def _single(t: str) -> Parsed:
 
 def parse(text: str) -> Parsed:
     """The intent in ``text``, a question to ask, or Unsupported. Pure: no I/O."""
+    if _SHELLISH.search(text or ""):
+        return Unsupported()
     t = _normalise(text)
     if _CONJUNCTION.search(text.lower() if text else "") or _CONJUNCTION.search(t):
         parts = [p for p in re.split(r"\s+(?:and|then|also|aur|phir|fir)\s+|[;&]", t) if p.strip()]
@@ -240,10 +258,36 @@ def respond(agent: Any, text: str, *, round_allowed: Any, reason: str = "",
 
     from .llm import ToolCall
 
+    if parsed.skill == "open_app":
+        # Offline we launch installed desktop applications, never a bare
+        # executable that happens to be on PATH (`open_app` would spawn it
+        # without a card). The skill still does the launch, through dispatch.
+        ok, problem = _launchable(parsed.args["app_name"])
+        if not ok:
+            audit.record("offline.refused", source=agent.source, skill="open_app")
+            return f"{problem} {HANDLED_TAG}", True, ""
     audit.record("offline.handled", source=agent.source, skill=parsed.skill)
     agent._round_allowed = round_allowed
     result = agent._run_tool(ToolCall(parsed.skill, dict(parsed.args), f"offline-{parsed.skill}"))
     return f"{result} {HANDLED_TAG}", True, parsed.skill
+
+
+def _launchable(name: str) -> tuple[bool, str]:
+    """(True, "") when ``name`` is an installed desktop app (or an ambiguous
+    name the skill will list candidates for); else (False, why). Read-only."""
+    try:
+        from .platform import appreg
+        from .platform import apps as apps_platform
+
+        record = appreg.lookup(name)
+        if record is not None and record.get("kind") == "desktop":
+            return True, ""
+        entry, problem = apps_platform.resolve(name)
+    except Exception:
+        return False, "I could not check which applications are installed."
+    if entry is not None or "matches several" in problem:
+        return True, ""
+    return False, problem or f"No application called '{name}'."
 
 
 def local_stt_installed() -> bool:

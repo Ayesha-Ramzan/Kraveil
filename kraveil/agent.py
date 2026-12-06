@@ -25,6 +25,7 @@ from .safety import (
     Confirmer,
     Danger,
     TurnMemory,
+    _attended,
     confirmer_scope,
     current_memory,
     retried_declined_target,
@@ -866,7 +867,8 @@ class Agent:
                     # path is already known to be down (no usable provider, or all
                     # breaker-open). While any provider works this is skipped and
                     # the parser is never consulted.
-                    if iteration == 1 and not turn.tool_calls and self._model_down():
+                    if (iteration == 1 and not turn.tool_calls and self._offline_eligible()
+                            and self._model_down()):
                         if self._offline_turn(turn, text, round_allowed, strict=True):
                             return turn
                     try:
@@ -883,7 +885,8 @@ class Agent:
                     except LLMError as exc:
                         # Every provider failed on the first round: the three
                         # basic desktop commands still work without a model (#8).
-                        if iteration == 1 and not turn.tool_calls and self._offline_turn(
+                        if iteration == 1 and not turn.tool_calls and not cancelled() \
+                                and self._offline_eligible() and self._offline_turn(
                                 turn, text, round_allowed, strict=False, reason=str(exc)):
                             return turn
                         turn.error = str(exc)
@@ -1062,9 +1065,17 @@ class Agent:
             self._emit("answer", text)
         return turn
 
+    def _offline_eligible(self) -> bool:
+        """Only an attended top-level agent: a scheduled job, a parked run or a
+        delegated child must never be answered by the offline parser."""
+        return not self.depth and _attended(self.confirmer)
+
     def _model_down(self) -> bool:
         check = getattr(self._llm, "model_unavailable", None)
-        return bool(check()) if callable(check) else False
+        if not callable(check):
+            return False
+        prefer = self.profile.model if self.profile is not None and self.profile.model else ""
+        return bool(check(self.model_role, prefer))
 
     def _offline_turn(self, turn: Turn, text: str, round_allowed: Any, *, strict: bool,
                       reason: str = "") -> bool:

@@ -22,6 +22,7 @@ from kraveil.safety import Danger, Verdict  # noqa: E402
 from conftest import _agent_with  # noqa: E402
 
 CALLS: list[tuple[str, dict]] = []
+REAL_LAUNCHABLE = offline._launchable
 
 
 @pytest.fixture(autouse=True)
@@ -48,6 +49,9 @@ def fakes(monkeypatch):
     def focus_window(query: str = "", **kw) -> str:
         CALLS.append(("focus_window", {"query": query}))
         return f"Focused {query} (workspace 2)"
+
+    # Installed-app lookup is its own test; everywhere else any plain name is "installed".
+    monkeypatch.setattr(offline, "_launchable", lambda name: (True, ""))
 
     for name, fn in (("open_app", open_app), ("volume", volume), ("focus_window", focus_window)):
         monkeypatch.setattr(registry.get_skill(name), "func", fn)
@@ -87,7 +91,6 @@ def offline_agent(*, confirmer=None, fail="all providers failed: no network"):
     ("unmute", "volume", {"action": "mute", "state": False}),
     ("awaz band karo", "volume", {"action": "mute", "state": True}),
     ("switch to firefox", "focus_window", {"query": "firefox"}),
-    ("go to the terminal window", "focus_window", {"query": "terminal"}),
     ("focus terminal", "focus_window", {"query": "terminal"}),
     ("terminal par jao", "focus_window", {"query": "terminal"}),
     ("firefox dikhao", "focus_window", {"query": "firefox"}),
@@ -104,7 +107,9 @@ def test_the_parser_understands_english_and_roman_urdu(text, skill, args):
     "delete my files", "send an email to bob", "what time is it", "what is the volume",
     "kitni awaz hai", "close firefox", "kill firefox", "run rm -rf /", "open /etc/passwd",
     "open https://evil.example", "open ~/.ssh/id_rsa", "switch to workspace 2", "show me the weather",
-    "shut down", "hello", "", "   ",
+    "shut down", "hello", "", "   ", "go to sleep", "go to firefox", "focus on",
+    "run reboot", "start shutdown", "open $(reboot)", "open `reboot`", "open firefox | sh",
+    "close firefox mute", "send volume 50", "remove volume 50",
 ])
 def test_everything_else_is_unsupported(text):
     assert offline.parse(text) == offline.Unsupported()
@@ -113,6 +118,7 @@ def test_everything_else_is_unsupported(text):
 @pytest.mark.parametrize("text", [
     "volume", "open", "switch to", "volume 150", "volume up and down", "mute 50",
     "open firefox and close chrome", "open firefox and delete everything", "awaz",
+    "volume -5", "volume up -5", "awaz kholo",
 ])
 def test_ambiguity_asks_instead_of_guessing(text):
     assert isinstance(offline.parse(text), offline.Clarify)
@@ -313,8 +319,8 @@ def _session(monkeypatch):
 
 def test_voice_without_local_recognition_says_so_and_how_to_install(monkeypatch):
     session, events, spoken = _session(monkeypatch)
-    monkeypatch.setattr(llm.client(), "model_unavailable", lambda: True)
-    monkeypatch.setattr(offline, "local_stt_installed", lambda: False)
+    monkeypatch.setattr(llm.client(), "model_unavailable", lambda *a, **k: True)
+    monkeypatch.setattr(voice.stt, "backend_name", lambda: "")
     monkeypatch.setattr(voice, "readiness", lambda: (True, []))
     assert session.run() == 0                                   # no crash, no listening
     assert any("faster-whisper" in text for kind, text in events if kind == "error")
@@ -323,8 +329,8 @@ def test_voice_without_local_recognition_says_so_and_how_to_install(monkeypatch)
 
 def test_voice_says_it_even_when_there_is_no_voice_to_speak_with(monkeypatch):
     session, events, _ = _session(monkeypatch)
-    monkeypatch.setattr(llm.client(), "model_unavailable", lambda: True)
-    monkeypatch.setattr(offline, "local_stt_installed", lambda: False)
+    monkeypatch.setattr(llm.client(), "model_unavailable", lambda *a, **k: True)
+    monkeypatch.setattr(voice.stt, "backend_name", lambda: "")
     monkeypatch.setattr(voice, "readiness", lambda: (False, ["No text-to-speech available."]))
 
     def broken(text, blocking=True):
@@ -337,12 +343,15 @@ def test_voice_says_it_even_when_there_is_no_voice_to_speak_with(monkeypatch):
 
 def test_voice_with_local_recognition_keeps_its_normal_flow(monkeypatch):
     session, events, spoken = _session(monkeypatch)
-    monkeypatch.setattr(llm.client(), "model_unavailable", lambda: True)
-    monkeypatch.setattr(offline, "local_stt_installed", lambda: True)
+    monkeypatch.setattr(llm.client(), "model_unavailable", lambda *a, **k: True)
+    monkeypatch.setattr(voice.stt, "backend_name", lambda: "faster-whisper")
     assert session._deaf_offline() is False
-    # And the model being reachable never triggers the notice either.
-    monkeypatch.setattr(llm.client(), "model_unavailable", lambda: False)
-    monkeypatch.setattr(offline, "local_stt_installed", lambda: False)
+    # A network-only recogniser (Gemini) may still work: not blocked either.
+    monkeypatch.setattr(voice.stt, "backend_name", lambda: "gemini")
+    assert session._deaf_offline() is False
+    # And the model being reachable never triggers the notice.
+    monkeypatch.setattr(llm.client(), "model_unavailable", lambda *a, **k: False)
+    monkeypatch.setattr(voice.stt, "backend_name", lambda: "")
     assert session._deaf_offline() is False and spoken == []
 
 
@@ -360,3 +369,79 @@ def test_stt_detection_ignores_the_network_recogniser(monkeypatch):
     assert offline.local_stt_installed() is False
     monkeypatch.setattr(stt, "backend_name", lambda: "faster-whisper")
     assert offline.local_stt_installed() is True
+
+
+# -- review round: desktop apps only, attended top level only, cancel, roles ---------------------
+
+def test_offline_only_opens_installed_desktop_apps_never_a_path_binary(monkeypatch):
+    monkeypatch.setattr(offline, "_launchable", REAL_LAUNCHABLE)
+    from kraveil.platform import appreg
+    from kraveil.platform import apps as apps_platform
+
+    monkeypatch.setattr(appreg, "lookup", lambda name: None)
+    monkeypatch.setattr(apps_platform, "resolve",
+                        lambda q: (None, f"No application called '{q}'.") if q == "reboot"
+                        else (object(), ""))
+    agent, _ = offline_agent()
+    refused = agent.ask("open reboot")
+    assert "No application called 'reboot'" in refused.reply and CALLS == []
+    assert "Launched firefox." in agent.ask("open firefox").reply
+    assert CALLS == [("open_app", {"app_name": "firefox"})]
+
+
+def test_launchable_rules(monkeypatch):
+    from kraveil.platform import appreg
+    from kraveil.platform import apps as apps_platform
+
+    monkeypatch.setattr(apps_platform, "resolve", lambda q: (None, f"No application called '{q}'."))
+    monkeypatch.setattr(appreg, "lookup",
+                        lambda n: {"kind": "desktop"} if n == "browser" else {"kind": "cli"})
+    assert REAL_LAUNCHABLE("browser") == (True, "")            # a learned desktop alias
+    ok, why = REAL_LAUNCHABLE("htop")                          # a learned CLI is not an app
+    assert ok is False and "htop" in why
+    monkeypatch.setattr(apps_platform, "resolve",
+                        lambda q: (None, "'x' matches several applications: a, b. Say which one."))
+    assert REAL_LAUNCHABLE("x")[0] is True                     # the skill lists the candidates
+    monkeypatch.setattr(apps_platform, "resolve", lambda q: (_ for _ in ()).throw(OSError("no dirs")))
+    assert REAL_LAUNCHABLE("x")[0] is False                    # a failed check never launches
+
+
+def test_an_unattended_or_delegated_agent_is_never_answered_offline():
+    from kraveil.runtime import Parker
+
+    agent, _ = offline_agent()
+    agent.confirmer = Parker()
+    turn = agent.ask("open firefox")
+    assert CALLS == [] and offline.UNSUPPORTED not in turn.error and "no network" in turn.error
+    child, _ = offline_agent()
+    child.depth = 1
+    turn = child.ask("open firefox")
+    assert CALLS == [] and "no network" in turn.error
+
+
+def test_a_stopped_request_is_not_answered_offline():
+    import threading
+
+    agent, stub = offline_agent()
+    stop = threading.Event()
+
+    def stopped_then_fail(messages, **kw):
+        stop.set()                                              # Stop pressed during the failing call
+        raise LLMError("no network")
+
+    stub.complete = stopped_then_fail
+    turn = agent.ask("open firefox", stop)
+    assert CALLS == [] and "no network" in turn.error
+
+
+def test_model_unavailable_follows_the_role_chain_and_profile_model(monkeypatch):
+    agent, _ = _agent_with([Reply(text="x")])
+    llm_client = agent._llm
+    seen = []
+    monkeypatch.setattr(llm_client, "_plan", lambda role, prefer: seen.append((role, prefer)) or [])
+    assert llm_client.model_unavailable("utility", "zen:foo") is True
+    assert seen == [("utility", "zen:foo")]
+
+
+def test_bring_up_a_window_by_name():
+    assert offline.parse("bring up the volume window") == offline.Intent("focus_window", {"query": "volume"})

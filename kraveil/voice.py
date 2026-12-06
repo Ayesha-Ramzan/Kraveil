@@ -427,7 +427,9 @@ class VoiceSession:
             down = bool(llm.client().model_unavailable())
         except Exception:
             down = False
-        if not down or offline.local_stt_installed():
+        # Only when there is no recogniser at all: a Gemini-only one may still
+        # work, and a failing transcription is reported by listen_once.
+        if not down or stt.backend_name():
             return False
         audit.record("voice.offline_no_stt")
         self._emit("error", offline.SPEECH_MISSING)

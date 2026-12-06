@@ -1345,13 +1345,14 @@ class LLM:
                 self._load_breaker()
             return time.time() < float(self._cooling_until.get(name, 0.0))
 
-    def model_unavailable(self) -> bool:
+    def model_unavailable(self, role: str = "orchestrator", prefer: str = "") -> bool:
         """True when no provider can be asked right now: none is usable, or every
         usable one is cooling (breaker open). The offline fallback (#8) uses it
         to skip waiting for timeouts; a False answer means "go on as always"."""
         try:
-            usable = self._ordered()
-            return not usable or all(self._is_cooling(p.name) for p in usable)
+            # The same plan complete() would use (role chains, a profile's model).
+            plan = self._plan(role, prefer)
+            return not plan or all(self._is_cooling(p.name) for p, _ in plan)
         except Exception:
             return False             # never claim "offline" on a doubt
 
