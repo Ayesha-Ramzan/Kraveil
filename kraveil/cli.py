@@ -596,6 +596,15 @@ def build_parser() -> argparse.ArgumentParser:
     models_cmd.add_argument("target", nargs="?", default="",
                             help="probe: provider:model (makes real, paid calls)")
 
+    backup_cmd = sub.add_parser("backup", help="export or restore settings, routines and memory")
+    backup_sub = backup_cmd.add_subparsers(dest="backup_action", required=True)
+    backup_export = backup_sub.add_parser("export", help="write one backup file (never contains API keys or pairings)")
+    backup_export.add_argument("path", nargs="?", default="", help="file to write (default: ./kraveil-backup-<time>.zip)")
+    backup_export.add_argument("--force", action="store_true", help="overwrite an existing file")
+    backup_import = backup_sub.add_parser("import", help="show what a backup would replace, then restore it after a yes")
+    backup_import.add_argument("path")
+    backup_import.add_argument("--dry-run", action="store_true", help="only show what would be replaced")
+
     # MCP servers (#243): every change here is an owner action; no skill can do it.
     # Plugins (#245): enabling is an owner action; nothing else can do it.
     plugin_cmd = sub.add_parser("plugin", help="plugins: list, enable, disable, remove")
@@ -888,6 +897,32 @@ def main(argv: list[str] | None = None) -> int:
 
     if command == "mcp":
         return _mcp_command(args)
+
+    if command == "backup":
+        from . import backup
+
+        try:
+            if args.backup_action == "export":
+                dest = args.path or time.strftime("kraveil-backup-%Y%m%d-%H%M%S.zip")
+                info = backup.export_backup(dest, overwrite=args.force)
+                print(f"Backup written to {info['path']} "
+                      f"({info['routines']} routines, {info['jobs']} reminders, "
+                      f"{info['memory_entries']} memory entries). API keys and pairings are not included.")
+            else:
+                plan = backup.inspect_backup(args.path)
+                print("\n".join(plan.lines()))
+                if args.dry_run:
+                    return 0
+                # Always the terminal prompt: --yes does not exist for a restore.
+                done = backup.apply_backup(args.path, terminal_confirmer)
+                print(f"Restored. Previous data saved to {done['saved_to']}")
+            return 0
+        except backup.BackupDenied as exc:
+            print(red(str(exc)), file=sys.stderr)
+            return 1
+        except backup.BackupError as exc:
+            print(red(str(exc)), file=sys.stderr)
+            return 2
 
     if command == "plugin":
         from .plugins import admin as plugin_admin
