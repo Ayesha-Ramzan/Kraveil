@@ -32,6 +32,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import os
+import re
 import secrets
 import threading
 import time
@@ -78,6 +79,20 @@ CREATE TABLE IF NOT EXISTS runs (
 CREATE INDEX IF NOT EXISTS runs_status ON runs (status);
 """
 
+# Columns added after the first release (#5). NULL journal = a run recorded
+# before step journals existed: nothing is known about what it did.
+_MIGRATIONS = {
+    "journal": "TEXT",
+    "interrupted": "INTEGER NOT NULL DEFAULT 0",
+    "retried_by": "TEXT NOT NULL DEFAULT ''",
+    "retried_from": "TEXT NOT NULL DEFAULT ''",
+    # The per-run tool restriction (Run.allowed) as a JSON list; NULL = none.
+    # A retry must not run with more tools than the run it retries.
+    "allowed": "TEXT",
+}
+JOURNAL_MAX = 200
+ARGS_DESC_MAX = 160
+
 
 @dataclass
 class Run:
@@ -98,6 +113,8 @@ class Run:
     allowed: frozenset[str] | None = None
     grant_principal: str = ""           # a job's creator (D4)
     taint: tuple[str, ...] = ()         # carried in from the job's creating run
+    retried_from: str = ""              # the interrupted run this one retries (#5)
+    request_text: str = ""              # what to store as the request; "" = `text`
 
 
 # ---------------------------------------------------------------------------
@@ -111,6 +128,14 @@ def _connect():
 
     conn = history._connect()
     conn.executescript(_SCHEMA)
+    have = {r[1] for r in conn.execute("PRAGMA table_info(runs)")}
+    for column, decl in _MIGRATIONS.items():
+        if column not in have:
+            try:
+                conn.execute(f"ALTER TABLE runs ADD COLUMN {column} {decl}")
+                conn.commit()
+            except sqlite3.OperationalError:
+                pass                      # another process added it first
     conn.row_factory = sqlite3.Row
     return conn
 
@@ -136,7 +161,13 @@ def get(rid: str) -> dict[str, Any] | None:
     out = {k: row[k] for k in row.keys()}
     for key in ("taint", "steps", "parked"):
         out[key] = json.loads(out[key]) if out.get(key) else ([] if key != "parked" else None)
+    out["journal"] = json.loads(out["journal"]) if out.get("journal") else (
+        [] if out.get("journal") is not None else None)
+    # Runs failed by an earlier build carry only the error text.
+    out["interrupted"] = bool(out.get("interrupted")) or str(out.get("error", "")).startswith(
+        "interrupted:")
     out.pop("transcript", None)
+    out["recovery"] = recovery(out)
     return out
 
 
@@ -171,8 +202,8 @@ def fail_orphans() -> int:
     dead = [r["id"] for r in rows if not _pid_alive(r["pid"])]
     for rid in dead:
         with _lock(), closing(_connect()) as conn:
-            conn.execute("UPDATE runs SET status='failed', ended=?, error=? WHERE id=? "
-                         "AND status IN ('running','queued')",
+            conn.execute("UPDATE runs SET status='failed', interrupted=1, ended=?, error=? "
+                         "WHERE id=? AND status IN ('running','queued')",
                          (time.time(), "interrupted: Kraveil stopped while this run was in progress",
                           rid))
             conn.commit()
@@ -339,6 +370,232 @@ def unattended_agent(*, source: str, profile: Any = None, **kwargs: Any):
 # Runs
 # ---------------------------------------------------------------------------
 
+# ---------------------------------------------------------------------------
+# Step journal and recovery (#5)
+# ---------------------------------------------------------------------------
+
+def _describe_args(args: Any) -> str:
+    """A short, redacted one-line description of a call's arguments."""
+    if not isinstance(args, dict):
+        return ""
+    clean = audit._redact(args)
+    text = ", ".join(f"{k}={_scrub(str(v))[:60]!r}" for k, v in list(clean.items())[:4])
+    return text[:ARGS_DESC_MAX]
+
+
+# A secret can sit inside a value (a header in a curl command), where the
+# key-name redaction of the audit log cannot see it. The journal is shown to the
+# owner and fed back to the model in a retry, so scrub the common shapes.
+_SECRET_VALUE = re.compile(
+    r"(?i)(bearer\s+\S+|\b(?:sk|pk|ghp|gho|xox[a-z])[-_][A-Za-z0-9_\-]{8,}|AIza[\w\-]{10,}"
+    r"|\b(?:token|key|secret|passw(?:or)?d|authorization)\s*[=:]\s*\S+|\b[A-Fa-f0-9]{32,}\b"
+    r"|\b[A-Za-z0-9+/_\-]{40,}={0,2})")
+
+
+def _scrub(text: str) -> str:
+    return _SECRET_VALUE.sub("***", text)
+
+
+def _danger_label(name: str) -> str:
+    """The skill's danger when it was called; UNKNOWN when it cannot be told
+    (a plugin that is not loaded): recovery treats UNKNOWN as "may have acted"."""
+    from . import registry
+
+    entry = registry.get_skill(name)
+    return entry.danger.name if entry is not None else "UNKNOWN"
+
+
+def _journal_of(rid: str) -> list[dict[str, Any]]:
+    with closing(_connect()) as conn:
+        row = conn.execute("SELECT journal FROM runs WHERE id=?", (rid,)).fetchone()
+    try:
+        data = json.loads(row["journal"]) if row and row["journal"] else []
+    except ValueError:
+        data = []
+    return data if isinstance(data, list) else []
+
+
+class _Journal:
+    """Writes each tool start and finish to the run row as it happens."""
+
+    def __init__(self, rid: str, existing: list[dict[str, Any]]) -> None:
+        self.rid = rid
+        self.entries = list(existing)
+        self._lock = threading.Lock()
+
+    def start(self, name: str, args: Any, call_id: str, agent: str = "") -> None:
+        entry = {"id": call_id or name, "name": name, "args": _describe_args(args),
+                 "danger": _danger_label(name), "state": "started", "t": round(time.time(), 3)}
+        if agent:
+            entry["agent"] = agent
+        with self._lock:
+            self.entries.append(entry)
+            self._persist()
+
+    def finish(self, call_id: str, name: str = "", agent: str = "") -> None:
+        # (id, agent): a sub-agent's call may share an id with its parent's
+        # `delegate` call (a provider that falls back to the tool name).
+        with self._lock:
+            for entry in reversed(self.entries):
+                if (entry["state"] == "started" and entry["id"] == (call_id or name)
+                        and entry.get("agent", "") == agent):
+                    entry["state"] = "done"
+                    break
+            self._persist()
+
+    def _persist(self) -> None:
+        del self.entries[:-JOURNAL_MAX]
+        try:
+            _update(self.rid, journal=json.dumps(self.entries))
+        except Exception:                    # never let bookkeeping stop a run
+            pass
+
+    def tee(self, previous: Any) -> Callable[[str, str, dict], None]:
+        def observer(kind: str, text: str, data: dict) -> None:
+            try:
+                if kind == "tool":
+                    self.start(data.get("name", ""), data.get("args"), data.get("call_id", ""),
+                               str(data.get("agent", "") or ""))
+                elif kind == "tool_result":
+                    self.finish(data.get("call_id", ""), data.get("name", ""),
+                                str(data.get("agent", "") or ""))
+            except Exception:
+                pass
+            if previous is not None:
+                previous(kind, text, data)
+        return observer
+
+
+def recovery(run: dict[str, Any]) -> dict[str, Any]:
+    """What an interrupted run did, derived from its step journal.
+
+    ``completed``: steps whose result was recorded. ``in_flight``: steps that
+    started and never finished; ``stopped_at`` is the last of them. ``unknown``:
+    the last in-flight step that is not a SAFE (read-only) skill - or whose skill
+    could not be classified: it MAY HAVE HAPPENED, and is never assumed not to.
+    ``tracked`` is False for a run recorded before journals existed: nothing is
+    known, so a retry must treat everything as possibly done.
+    """
+    journal = run.get("journal")
+    tracked = journal is not None
+    entries = journal or []
+    view = lambda e: {k: e.get(k, "") for k in ("name", "args", "danger")} | (
+        {"agent": e["agent"]} if e.get("agent") else {})
+    completed = [view(e) for e in entries if e.get("state") == "done"]
+    in_flight = [view(e) for e in entries if e.get("state") != "done"]
+    unknown = next((e for e in reversed(in_flight) if e["danger"] != "SAFE"), None)
+    interrupted = bool(run.get("interrupted"))
+    reason = ""
+    if not interrupted:
+        reason = "this run was not interrupted"
+    elif not str(run.get("text") or "").strip():
+        reason = "this run has no request text to retry"
+    elif run.get("retried_by"):
+        reason = f"this interruption was already retried (run {run['retried_by']})"
+    return {
+        "interrupted": interrupted, "tracked": tracked, "completed": completed,
+        "stopped_at": in_flight[-1] if in_flight else None, "in_flight": in_flight,
+        "unknown": unknown, "can_retry": not reason, "retry_refused": reason,
+    }
+
+
+class RetryRefused(ValueError):
+    """The run cannot be retried (the message says why, in plain words)."""
+
+
+def _retry_text(run: dict[str, Any], view: dict[str, Any]) -> str:
+    def line(e: dict[str, Any]) -> str:
+        return f"- {e['name']}({e['args']})" if e.get("args") else f"- {e['name']}()"
+
+    parts = [
+        f"[retry] This request was interrupted when Kraveil stopped (run {run['id']}). "
+        "Original request:", run["text"], "",
+    ]
+    if not view["tracked"]:
+        parts.append("There is no record of what the interrupted run did. Anything it was asked "
+                     "to do MAY ALREADY HAVE HAPPENED: read the real state first, and only do "
+                     "what is still missing.")
+    else:
+        if view["completed"]:
+            parts += ["Steps that finished before it stopped (their results were recorded):"]
+            parts += [line(e) for e in view["completed"][-20:]]
+        else:
+            parts.append("No step had finished before it stopped.")
+        risky = [e for e in view["in_flight"] if e["danger"] != "SAFE"]
+        if risky:
+            parts += ["", "These steps were IN PROGRESS when it stopped; their outcome is UNKNOWN "
+                      "and they MAY ALREADY HAVE HAPPENED:"]
+            parts += [line(e) for e in risky]
+            parts.append("Before doing any of them again, check the real state (read it) and "
+                         "confirm it did not happen. Never repeat one blindly.")
+        elif view["in_flight"]:
+            parts += ["", "A read-only step was in progress; it is safe to do again."]
+    parts += ["", "Continue the request from the current real state. Every action that needs "
+              "approval will ask again."]
+    return "\n".join(parts)
+
+
+def retry(run_id: str, source: str = "", *, agent: Any = None, confirmer: Any = None,
+          observer: Any = None, stop: Any = None, principal: str | None = None):
+    """Start a NEW run for an interrupted one; return its Turn.
+
+    The old run is never changed (beyond remembering that it was retried), no
+    recorded call is replayed, and the new run goes through the normal agent
+    loop: every card appears again. One retry per interruption, claimed with a
+    single conditional UPDATE so two callers cannot both start one. Nothing in
+    the code calls this by itself.
+
+    ``principal`` is the caller's identity: a transport that serves several
+    owners MUST pass it, and another principal's run is refused (``None`` =
+    the local owner, CLI/daemon). The run keeps its own principal, grant owner,
+    profile, taint and tool restriction: a retry never has more than the run had.
+    """
+    run = get(run_id)
+    if run is None or (principal is not None and (run["principal"] or "") != principal):
+        raise RetryRefused("no such run")           # not yours looks the same as absent
+    if run["status"] == "waiting_approval":
+        raise RetryRefused("this run is waiting for an approval; approve or decline it instead")
+    view = run["recovery"]
+    if not view["can_retry"]:
+        raise RetryRefused(view["retry_refused"].capitalize() + ".")
+    with _lock(), closing(_connect()) as conn:
+        won = conn.execute("UPDATE runs SET retried_by='pending' WHERE id=? AND retried_by=''",
+                           (run_id,)).rowcount
+        conn.commit()
+    if not won:
+        raise RetryRefused("This interruption is already being retried.")
+    try:
+        from .agents import AgentProfile
+
+        spec = json.loads(run.get("profile_spec") or "null")
+        profile = None
+        if isinstance(spec, dict):
+            spec["tools"] = tuple(spec.get("tools") or ())
+            profile = AgentProfile(**spec)
+        new = Run(source=source or run["source"], text=_retry_text(run, view),
+                  request_text=run["text"], principal=run["principal"],
+                  profile=profile if profile is not None else (run["profile"] or None),
+                  attended=bool(run["attended"]), trigger="retry", confirmer=confirmer,
+                  observer=observer, stop=stop, agent=agent, grant_principal=run["grant_owner"],
+                  taint=tuple(run["taint"]), retried_from=run_id,
+                  allowed=frozenset(json.loads(run["allowed"])) if run.get("allowed") else None)
+        turn = submit(new)
+    except BaseException:
+        # Release the claim only if no retry run was ever created: a retry that
+        # started and was killed is itself an interrupted run, and the one
+        # retry of this interruption has been spent.
+        with closing(_connect()) as conn:
+            child = conn.execute("SELECT id FROM runs WHERE retried_from=? LIMIT 1",
+                                 (run_id,)).fetchone()
+        _update(run_id, retried_by=child["id"] if child else "")
+        raise
+    _update(run_id, retried_by=turn.run_id)
+    audit.record("run.retried", run=run_id, new=turn.run_id)
+    return turn
+
+
+# ---------------------------------------------------------------------------
+
 def _profile_name(agent: Any, run: Run) -> str:
     prof = getattr(agent, "profile", None)
     if prof is not None:
@@ -393,11 +650,13 @@ def submit(run: Run):
     with _lock(), closing(_connect()) as conn:
         conn.execute(
             "INSERT INTO runs (id, source, principal, grant_owner, profile, profile_spec, attended, "
-            "trigger, status, pid, created, started, text, taint) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "trigger, status, pid, created, started, text, taint, journal, retried_from, allowed) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (rid, run.source, run.principal, run.grant_principal, _profile_name(agent, run), spec,
              int(bool(run.attended)), run.trigger, "running", os.getpid(), now, now,
-             run.text[:4000], json.dumps(sorted(run.taint))))
+             (run.request_text or run.text)[:4000], json.dumps(sorted(run.taint)), "[]",
+             run.retried_from,
+             json.dumps(sorted(run.allowed)) if run.allowed is not None else None))
         conn.commit()
     audit.record("run.started", run=rid, source=run.source, attended=bool(run.attended),
                  trigger=run.trigger)
@@ -424,11 +683,18 @@ def _execute(rid: str, agent: Any, text: str, run: Run, *, stop: Any = None,
         # does not try the next thing.
         agent.end_turn_check = (lambda: parker.parked is not None or (
             previous_check is not None and bool(previous_check())))
+    # Record every step as it starts and finishes (#5): the run's final `steps`
+    # only exist if the process survives, and a killed run is exactly the one
+    # that needs to say what it was doing.
+    journal = _Journal(rid, _journal_of(rid))
+    previous_observer = getattr(agent, "observer", None)
+    agent.observer = journal.tee(previous_observer)
     try:
         turn = agent.ask(text, stop, allowed=allowed) if allowed is not None else agent.ask(text, stop)
     except Exception as exc:                         # a run always ends with a status
         turn = Turn(error=f"{type(exc).__name__}: {exc}")
     finally:
+        agent.observer = previous_observer
         if parker is not None:
             agent.end_turn_check = previous_check
     status = _status(turn, parker)
@@ -512,6 +778,15 @@ def resume(rid: str, *, owner_confirmer: Any = None, decided_by: str = ""):
         audit.record("run.resume_lost_claim", run=rid)   # another caller runs it
         return None
     audit.record("run.resumed", run=rid, by=decided_by, skill=parked["skill"])
+    # The approved action is about to really run: journal it first, so a crash
+    # right here shows it as in flight (unknown), not as never started.
+    resume_journal = _Journal(rid, _journal_of(rid))
+    resume_call = f"resume-{parked.get('idem_key', '')}"[:80]
+    try:
+        resume_args = json.loads(parked.get("args") or "{}")
+    except ValueError:
+        resume_args = {}
+    resume_journal.start(parked["skill"], resume_args, resume_call)
     run = Run(source=row["source"], text=row["text"], principal=row["principal"],
               profile=row["profile"] or None, attended=False, trigger=row["trigger"],
               grant_principal=row["grant_owner"], taint=tuple(json.loads(row["taint"] or "[]")))
@@ -548,6 +823,7 @@ def resume(rid: str, *, owner_confirmer: Any = None, decided_by: str = ""):
         audit.record("run.resume_failed", run=rid, error=type(exc).__name__)
         _finish_proposal(row["proposal"], False, "The resumed run failed.")
         return None
+    resume_journal.finish(resume_call)
     for m in agent.messages:
         if m.get("role") == "tool" and parked.get("tool_call_id") and \
                 m.get("tool_call_id") == parked["tool_call_id"]:
