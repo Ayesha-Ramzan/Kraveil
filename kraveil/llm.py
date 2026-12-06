@@ -180,6 +180,7 @@ class GeminiProvider:
 
     def __init__(self) -> None:
         self._client = None
+        self._client_key = ""
         self._lock = threading.Lock()
 
     def available(self) -> bool:
@@ -187,7 +188,14 @@ class GeminiProvider:
 
     def _get_client(self):
         with self._lock:
+            # The client holds the key it was built with. A key saved by the
+            # setup wizard (config.set_api_key) must take effect on the next
+            # call, not after a restart, so rebuild when the key changed.
+            current = config.gemini_api_key()
+            if self._client is not None and current != self._client_key:
+                self._client = None
             if self._client is None:
+                self._client_key = current
                 import logging
 
                 from google import genai
@@ -211,7 +219,7 @@ class GeminiProvider:
                 )
 
                 self._client = genai.Client(
-                    api_key=config.gemini_api_key(),
+                    api_key=current,
                     # HttpOptions.timeout is in milliseconds.
                     http_options={"timeout": int(timeout_s * 1000)},
                 )
