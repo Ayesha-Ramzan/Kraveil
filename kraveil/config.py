@@ -114,6 +114,22 @@ DEFAULT_SETTINGS: dict[str, Any] = {
         # Set this to require a wake word before acting, e.g. "kraveil".
         "wake_word": "",
         "wake_words": ["kraveil", "hey kraveil"],
+        # Wake by sound (#15): two quick claps and/or one finger snap start the
+        # voice listening flow. Everything is off until the owner turns it on and
+        # starts the listener; values are validated and clamped in wake.py.
+        "wake_triggers": {
+            "double_clap": False,
+            "finger_snap": False,
+            # 0.0-1.0: higher = easier to trigger.
+            "sensitivity": 0.5,
+            # No second wake for this long after one (also keeps the mic free).
+            "cooldown_seconds": 3.0,
+            # Quiet tail kept after Kraveil speaks or a session ends.
+            "guard_seconds": 1.0,
+            # Allowed spacing between the two claps.
+            "clap_gap_min_seconds": 0.15,
+            "clap_gap_max_seconds": 0.8,
+        },
         # Destructive actions are confirmed out loud in voice mode.
         "confirm_by_voice": True,
         "max_reply_chars": 700,

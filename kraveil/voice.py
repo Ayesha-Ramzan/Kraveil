@@ -22,7 +22,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable
 
-from . import audit, config, runtime
+from . import audit, config, runtime, wake
 from .agent import Agent, _normalize_observer, make_agent
 from .platform import mic, stt, tts
 from .safety import Confirmer
@@ -316,7 +316,21 @@ class VoiceSession:
             return
         self._emit("speaking", text)
         if self.settings.speak_replies:
-            problem = tts_problem(tts.speak(text, blocking=blocking))
+            # Our own voice must not wake us (#15): the clap detector ignores
+            # sound while we speak and for a guard tail afterwards.
+            if blocking:
+                with wake.suppressed("speaking"):
+                    result = tts.speak(text, blocking=True)
+            else:
+                # Playback is asynchronous: hold the suppression for an
+                # estimate of its length; release() adds the guard tail.
+                wake.suppress("speaking")
+                timer = threading.Timer(max(2.0, len(text) * 0.08),
+                                        lambda: wake.release("speaking"))
+                timer.daemon = True
+                timer.start()
+                result = tts.speak(text, blocking=False)
+            problem = tts_problem(result)
             if problem:
                 audit.record("voice.tts_problem", problem=problem)
                 self._emit("error", problem)
@@ -440,7 +454,19 @@ class VoiceSession:
         return True
 
     def run(self, greeting: str = "") -> int:
-        """Run until stopped. Returns the number of exchanges handled."""
+        """Run until stopped. Returns the number of exchanges handled.
+
+        The whole session holds a hard wake suppression (#15): the sound
+        listener gives the microphone up first and takes it back afterwards, so
+        only one of them ever holds the device.
+        """
+        wake.suppress("voice session", hard=True)
+        try:
+            return self._run_session(greeting)
+        finally:
+            wake.release("voice session", hard=True)
+
+    def _run_session(self, greeting: str = "") -> int:
         ok, problems = readiness()
         if not ok:
             for problem in problems:
@@ -599,4 +625,8 @@ def run_live(observer: VoiceObserver | None = None) -> int:
     # The CLI's own thread; the Orchestrator context only when the switch is on.
     agent = make_voice_agent(observer=None, thread_id=principal_thread_id("cli", "local"))
     session = LiveSession(observer=observer, agent=agent)
-    return session.run()
+    wake.suppress("voice session", hard=True)           # the sound listener lets go of the mic
+    try:
+        return session.run()
+    finally:
+        wake.release("voice session", hard=True)
