@@ -9,7 +9,7 @@ updated: 2026-10-22
 ## Owner working style
 - Owner writes **Roman Urdu**; reply in simple Roman Urdu with a clear recommendation. Code, docs, issues, PRs, commits in English.
 - Owner reads little: keep summaries short. Correct a bad request before implementing it.
-- Solo, local-first project; GitHub is a **private** remote (`Tayyab-Hussayn/Jarvis`). Confirm before the first push of a session.
+- Solo, local-first project; GitHub is a **private** remote (`Ayesha-Ramzan/Kraveil`). Confirm before the first push of a session.
 
 ## Starting the orchestrator
 - Always start as the orchestrator with `.claude/team/bin/start-lead.sh` (persona appended, session named `orchestrator`, resumes `runtime/orchestrator-session`). A plain `claude` session has no persona and agents cannot reach it by name.
