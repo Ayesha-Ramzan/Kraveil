@@ -25,7 +25,7 @@ import time
 import traceback
 from typing import Any, Callable, Protocol
 
-from . import audit, config, registry
+from . import audit, config, registry, wake
 from .agent import SYSTEM_PROMPT, _normalize_observer
 from .agent import DECLINED_REPLY
 from .agents import history as _history
@@ -1199,6 +1199,22 @@ class LiveSession:
 
     def run(self) -> int:
         """Run the session until stopped. Returns the number of tool calls.
+
+        On the laptop's own microphone the wake-sound listener (#15) gives the
+        device up first and takes it back afterwards, so only one of them holds
+        it. A phone or browser session uses its own audio and leaves it alone.
+        """
+        if not isinstance(self._source, SoundDeviceSource):
+            return self._run_models()
+        if not wake.suppress("voice session", hard=True):
+            self._emit("error", "the wake-sound listener did not release the microphone")
+        try:
+            return self._run_models()
+        finally:
+            wake.release("voice session", hard=True)
+
+    def _run_models(self) -> int:
+        """The session itself.
 
         A retired or overloaded audio model is retried against the fallback
         list before giving up, since the original's model is a dated preview.

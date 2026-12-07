@@ -322,7 +322,9 @@ def listener(monkeypatch, events):
     monkeypatch.setattr(wake, "triggers_config", lambda: dict(cfg))
     monkeypatch.setattr(wake, "BACKOFF_MAX", 0.01)
     monkeypatch.setattr(wake, "JOIN_TIMEOUT", 1.0)
+    monkeypatch.setattr(wake, "HANDOFF_SECONDS", 0.3)
     inst = wake.Listener()
+    inst._cfg = dict(cfg)
     inst.cfg = cfg
     yield inst
     inst.stop()
@@ -519,6 +521,71 @@ def test_callback_starts_the_voice_flow_and_passes_nothing_else(listener, rng):
     assert started == [(("double_clap",), {})]               # a trigger name, no text, no command
 
 
+def test_a_late_session_start_does_not_race_the_listener_for_the_mic(listener, rng, monkeypatch):
+    """The callback may start the session on another thread, seconds later."""
+    monkeypatch.setattr(wake, "HANDOFF_SECONDS", 3.0)
+    mic = FakeMic([double_clap(rng), []])
+    claimed = threading.Event()
+    results = {}
+
+    def on_wake(trigger):
+        def later():
+            time.sleep(0.8)                             # slow start-up, longer than the cooldown
+            results["claim"] = listener.suppress("voice session", hard=True)
+            results["opens_at_claim"] = mic.opens
+            claimed.set()
+        threading.Thread(target=later, daemon=True).start()
+
+    listener.set_callback(on_wake)
+    listener.start(mic)
+    assert claimed.wait(5)
+    assert results == {"claim": True, "opens_at_claim": 1}      # not reopened in the gap
+    listener.release("voice session", hard=True)
+    assert wait_for(lambda: mic.opens == 2)                     # resumes once the session ends
+    assert mic.double_open is False
+
+
+def test_hard_suppression_right_after_start_never_leaks_the_device(listener):
+    for _ in range(15):
+        mic = FakeMic([[]])
+        inst = wake.Listener()
+        inst._cfg = dict(listener.cfg)
+        inst.start(mic)
+        assert inst.suppress("voice session", hard=True) is True
+        assert mic.open_now == 0
+        inst.release("voice session", hard=True)
+        inst.stop()
+        assert mic.open_now == 0 and mic.double_open is False
+
+
+def test_stop_during_a_running_wake_action_then_start_is_refused(listener, rng, monkeypatch):
+    monkeypatch.setattr(wake, "JOIN_TIMEOUT", 0.2)
+    entered, release_cb = threading.Event(), threading.Event()
+
+    def on_wake(trigger):
+        entered.set()
+        release_cb.wait(10)                             # a blocking voice session
+
+    listener.set_callback(on_wake)
+    mic = FakeMic([double_clap(rng)])
+    listener.start(mic)
+    assert entered.wait(5)
+    listener.stop()                                     # the join times out: callback still running
+    assert listener.start(FakeMic([])) is False
+    assert "still stopping" in listener.status()["last_error"]
+    release_cb.set()
+    assert wait_for(lambda: not listener._thread.is_alive())
+    assert listener.start(FakeMic([[]])) is True          # a clean restart afterwards
+
+
+def test_listener_construction_reads_no_settings(monkeypatch):
+    def boom(*a, **k):
+        raise AssertionError("settings read at construction")
+
+    monkeypatch.setattr(config, "get", boom)
+    wake.Listener()
+
+
 # -- failure paths ----------------------------------------------------------
 
 @pytest.mark.parametrize("error,message", [
@@ -594,7 +661,7 @@ def test_stop_releases_the_device_and_is_idempotent(listener, rng, events):
     assert events.names().count("wake.started") == 1
 
 
-def test_a_device_that_will_not_release_is_fatal_and_visible(listener, monkeypatch):
+def test_a_device_that_will_not_release_is_fatal_and_visible(listener, monkeypatch, events):
     stuck = threading.Event()
 
     class Stuck:
@@ -607,9 +674,14 @@ def test_a_device_that_will_not_release_is_fatal_and_visible(listener, monkeypat
     monkeypatch.setattr(wake, "JOIN_TIMEOUT", 0.2)
     listener.start(Stuck())
     assert wait_for(lambda: listener.status()["state"] == "listening")
-    listener.suppress("voice session", hard=True)
+    assert listener.suppress("voice session", hard=True) is False       # told the truth
     assert wait_for(lambda: listener.status()["state"] == "error")
     assert "did not release" in listener.status()["last_error"]
+    assert events.of("wake.handoff_failed") == [{"reason": "voice session"}]
+    assert not listener._device_closed.is_set()                          # still marked held
+    listener.release("voice session", hard=True)
+    assert listener.start(FakeMic([])) is False                          # never a second open
+    assert "restart" in listener.status()["last_error"]
     stuck.set()
 
 
@@ -741,6 +813,33 @@ def test_a_failing_tts_still_releases_the_suppression(monkeypatch):
     with pytest.raises(OSError):
         session.say("hello")
     assert wake._listener._soft == {}
+
+
+@pytest.mark.parametrize("laptop", [True, False])
+def test_live_session_hands_over_only_the_laptop_microphone(monkeypatch, laptop):
+    from kraveil import live
+
+    source = live.SoundDeviceSource() if laptop else live.NetworkAudio()
+    session = live.LiveSession(source=source, sink=live.SoundDeviceSink())
+    seen = []
+    monkeypatch.setattr(session, "_run_models", lambda: seen.append(dict(wake._listener._hard)) or 0)
+    session.run()
+    assert seen == ([{"voice session": 1}] if laptop else [{}])
+    assert wake._listener._hard == {}
+
+
+def test_live_session_releases_the_claim_when_it_crashes(monkeypatch):
+    from kraveil import live
+
+    session = live.LiveSession(source=live.SoundDeviceSource(), sink=live.SoundDeviceSink())
+
+    def crash():
+        raise RuntimeError("connect failed")
+
+    monkeypatch.setattr(session, "_run_models", crash)
+    with pytest.raises(RuntimeError):
+        session.run()
+    assert wake._listener._hard == {}
 
 
 def test_manual_and_spoken_wake_paths_work_with_the_listener_off(monkeypatch):

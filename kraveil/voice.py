@@ -460,7 +460,8 @@ class VoiceSession:
         listener gives the microphone up first and takes it back afterwards, so
         only one of them ever holds the device.
         """
-        wake.suppress("voice session", hard=True)
+        if not wake.suppress("voice session", hard=True):
+            self._emit("error", "the wake-sound listener did not release the microphone")
         try:
             return self._run_session(greeting)
         finally:
@@ -625,8 +626,4 @@ def run_live(observer: VoiceObserver | None = None) -> int:
     # The CLI's own thread; the Orchestrator context only when the switch is on.
     agent = make_voice_agent(observer=None, thread_id=principal_thread_id("cli", "local"))
     session = LiveSession(observer=observer, agent=agent)
-    wake.suppress("voice session", hard=True)           # the sound listener lets go of the mic
-    try:
-        return session.run()
-    finally:
-        wake.release("voice session", hard=True)
+    return session.run()          # LiveSession.run hands the laptop mic over (wake.suppress)

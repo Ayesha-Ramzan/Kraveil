@@ -55,6 +55,7 @@ TRIGGERS = ("double_clap", "finger_snap")
 MAX_FAILURES = 5                     # consecutive capture failures before giving up
 BACKOFF_MAX = 60.0
 JOIN_TIMEOUT = 3.0
+HANDOFF_SECONDS = 15.0               # how long a wake may take to claim the mic before we resume
 QUEUE_CHUNKS = 128                   # ~8 s of 1024-sample chunks: the most audio ever buffered
 
 
@@ -308,7 +309,13 @@ class Listener:
         self._suppressed = 0
         self._last_error = ""
         self._state = "off"
-        self._cfg: dict[str, Any] = triggers_config()
+        self._stuck = False
+        # Static defaults: reading settings here would run at import time and
+        # load the real settings.json into every test and every `import voice`.
+        self._cfg: dict[str, Any] = {
+            "double_clap": False, "finger_snap": False, "sensitivity": 0.5,
+            "cooldown_seconds": 3.0, "guard_seconds": 1.0,
+            "clap_gap_min_seconds": 0.15, "clap_gap_max_seconds": 0.8}
 
     # -- public API ------------------------------------------------------
 
@@ -319,7 +326,16 @@ class Listener:
         """Start listening. False (with a reason in ``status()``) when nothing can run."""
         with self._lock:
             if self._thread is not None and self._thread.is_alive():
+                if self._stop.is_set():
+                    # Stopping while a wake action still runs: a second control
+                    # thread would fight the first over the microphone.
+                    self._last_error = "still stopping; try again in a moment"
+                    return False
                 return True
+            if self._stuck:
+                self._last_error = "microphone did not release; restart Kraveil"
+                self._state = "error"
+                return False
             cfg = triggers_config()
             enabled = [name for name in TRIGGERS if cfg[name]]
             if not enabled:
@@ -328,13 +344,14 @@ class Listener:
                 return False
             self._cfg = cfg
             self._source_factory = (lambda: source) if source is not None else _default_source
-            self._stop.clear()
+            self._stop = stop = threading.Event()       # one stop flag per run
             self._failures = 0
             self._last_error = ""
             self._resume_at = self._backoff_until = 0.0
             self._state = "starting"
             audit.record("wake.started", triggers=enabled, sensitivity=cfg["sensitivity"])
-            self._thread = threading.Thread(target=self._run, name="kraveil-wake", daemon=True)
+            self._thread = threading.Thread(target=self._run, args=(stop,),
+                                            name="kraveil-wake", daemon=True)
             self._thread.start()
             return True
 
@@ -345,7 +362,8 @@ class Listener:
         if thread is not None and thread is not threading.current_thread():
             thread.join(JOIN_TIMEOUT + 1.0)
         with self._lock:
-            self._thread = None
+            if thread is None or not thread.is_alive():
+                self._thread = None
             self._flush_suppressed()
             if self._state != "error":
                 self._state = "off"
@@ -361,7 +379,10 @@ class Listener:
         if not hard:
             return True
         self._wakeup.set()
-        return self._device_closed.wait(JOIN_TIMEOUT + 1.0)
+        closed = self._device_closed.wait(JOIN_TIMEOUT + 1.0)
+        if not closed:
+            audit.record("wake.handoff_failed", reason=reason)
+        return closed
 
     def release(self, reason: str, *, hard: bool = False) -> None:
         with self._lock:
@@ -374,7 +395,9 @@ class Listener:
             until = self._clock() + self._cfg["guard_seconds"]
             self._guard_until = max(self._guard_until, until)
             if hard and not self._hard:
-                self._resume_at = max(self._resume_at, until)
+                # The session has claimed and ended the microphone: the
+                # hand-off window set by a wake no longer applies.
+                self._resume_at = max(self._cooldown_until, until)
         self._wakeup.set()
 
     @contextlib.contextmanager
@@ -417,10 +440,10 @@ class Listener:
             audit.record("wake.suppressed", count=self._suppressed)
             self._suppressed = 0
 
-    def _run(self) -> None:
+    def _run(self, stop: threading.Event) -> None:
         cfg = self._cfg
         try:
-            while not self._stop.is_set():
+            while not stop.is_set():
                 with self._lock:
                     now = self._clock()
                     hold = bool(self._hard) or now < self._resume_at or now < self._backoff_until
@@ -433,7 +456,7 @@ class Listener:
                     self._wakeup.clear()
                     continue
                 try:
-                    outcome = self._session(cfg)
+                    outcome = self._session(cfg, stop)
                 except _CaptureFailed as exc:
                     self._device_closed.set()
                     if not self._failed(str(exc)):
@@ -444,11 +467,13 @@ class Listener:
                     self._fatal(f"detector failed ({type(exc).__name__})")
                     return
                 finally:
-                    self._device_closed.set()
+                    if not self._stuck:
+                        self._device_closed.set()
                 if outcome and outcome.startswith("trigger:"):
                     self._woke(outcome.split(":", 1)[1], cfg)
         finally:
-            self._device_closed.set()
+            if not self._stuck:
+                self._device_closed.set()
 
     def _failed(self, reason: str) -> bool:
         """Record a capture failure. True = try again after a backoff."""
@@ -470,7 +495,11 @@ class Listener:
     def _woke(self, trigger: str, cfg: dict[str, Any]) -> None:
         now = self._clock()
         self._cooldown_until = now + cfg["cooldown_seconds"]
-        self._resume_at = max(self._resume_at, self._cooldown_until)
+        # The callback may start the voice session on another thread and take
+        # seconds to claim the microphone. Do not reopen it in that window:
+        # hold off for the hand-off period, or until the session claims and
+        # releases it (release() then resumes after the cooldown/guard only).
+        self._resume_at = max(self._resume_at, self._cooldown_until, now + HANDOFF_SECONDS)
         audit.record("wake.detected", trigger=trigger)
         callback = self._callback
         if callback is None:
@@ -481,7 +510,7 @@ class Listener:
             self._last_error = f"wake action failed ({type(exc).__name__})"
             audit.record("wake.error", reason=self._last_error)
 
-    def _session(self, cfg: dict[str, Any]) -> str | None:
+    def _session(self, cfg: dict[str, Any], stop: threading.Event) -> str | None:
         """Hold the microphone until a trigger, a hard suppression or a stop.
 
         Returns ``"trigger:<name>"``, ``"hard"`` or ``"stop"``; raises
@@ -496,6 +525,7 @@ class Listener:
         ready, done = threading.Event(), threading.Event()
         holder: dict[str, Any] = {}
         errors: list[BaseException] = []
+        abort = threading.Event()
 
         def put(chunk: bytes) -> None:
             try:
@@ -510,6 +540,8 @@ class Listener:
             async def main() -> None:
                 holder["loop"] = asyncio.get_running_loop()
                 holder["astop"] = asyncio.Event()
+                if abort.is_set():              # told to stop before we even opened: do not open
+                    return
                 await source.capture(put, holder["astop"], ready.set)
 
             try:
@@ -524,7 +556,7 @@ class Listener:
         outcome: str | None = None
         try:
             while True:
-                if self._stop.is_set():
+                if stop.is_set():
                     outcome = "stop"
                     break
                 if self._hard:
@@ -551,16 +583,23 @@ class Listener:
                 if outcome:
                     break
         finally:
-            # Release the device FIRST, whatever happened.
+            # Release the device FIRST, whatever happened. The capture thread
+            # may still be starting (no loop yet): wait for it to publish its
+            # stop event, or the open that follows would never be closed.
+            abort.set()
+            deadline = time.monotonic() + JOIN_TIMEOUT
+            while "astop" not in holder and not done.is_set() and time.monotonic() < deadline:
+                time.sleep(0.005)
             loop, astop = holder.get("loop"), holder.get("astop")
             if loop is not None and astop is not None:
                 with contextlib.suppress(RuntimeError):
                     loop.call_soon_threadsafe(astop.set)
             worker.join(JOIN_TIMEOUT)
             if worker.is_alive():
+                self._stuck = True
                 self._device_closed.clear()
                 self._fatal("microphone did not release")
-                self._stop.set()
+                stop.set()
             else:
                 self._device_closed.set()
             self._flush_suppressed()
