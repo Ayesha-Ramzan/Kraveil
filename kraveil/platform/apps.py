@@ -19,6 +19,7 @@ import shlex
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Callable
 
 from .. import audit
 from . import appreg, commands, desktop, detect, shell
@@ -739,7 +740,12 @@ def _learned_entry(query: str) -> DesktopEntry | None:
     return entry
 
 
-def _launch_learned(record: dict, query: str) -> str:
+# Asks the owner before a plain program runs; raises to refuse. The skill owns
+# the safety call, so this layer only knows it must not spawn without one.
+Approve = Callable[[str], None]
+
+
+def _launch_learned(record: dict, query: str, approve: Approve | None) -> str:
     """Launch what the registry remembers for a name ('' = stale, search again)."""
     audit.record("apps.registry_hit", name=query, kind=record.get("kind"), id=record.get("id"))
     if record.get("kind") == "desktop":
@@ -748,8 +754,23 @@ def _launch_learned(record: dict, query: str) -> str:
             return ""
         appreg.touch(query)
         return _launch_verified(entry, query, learn=False) + " (learned name)"
+    # A learned name is not a standing approval: it asks every time.
+    done = _run_program(record["id"], query, approve, learn=False)
     appreg.touch(query)
-    return _spawn_cli(record["id"], query, learn=False)
+    return done
+
+
+def _run_program(path: str, query: str, approve: Approve | None, *, learn: bool = True) -> str:
+    """The only way to a plain executable: ask first, then start that exact path.
+
+    Without this, ``open_app("reboot")`` ran the PATH binary with no card (#14).
+    No ``approve`` means nobody can be asked, so nothing runs.
+    """
+    if approve is None:
+        return (f"Not started: {path} is not an installed application, and running a "
+                "program needs a confirmation.")
+    approve(path)
+    return _spawn_cli(path, query, learn=learn)
 
 
 def _spawn_cli(path: str, query: str, *, learn: bool = True) -> str:
@@ -776,17 +797,19 @@ def _spawn_cli(path: str, query: str, *, learn: bool = True) -> str:
     return f"Launched {name} - verified: {evidence}."
 
 
-def launch_by_name(query: str) -> str:
+def launch_by_name(query: str, approve: Approve | None = None) -> str:
     """Resolve a name to an app and launch it.
 
     Order: the learned registry (O(1), no model involvement), then the system
     search. A launch that is verified is remembered under its names.
+    Installed desktop entries open directly; any other program goes through
+    ``approve`` first.
     """
     query = query.strip()
     if query.lower() not in _KINDS:
         record = appreg.lookup(query)
         if record is not None:
-            done = _launch_learned(record, query)
+            done = _launch_learned(record, query, approve)
             if done:
                 return done
 
@@ -801,13 +824,17 @@ def launch_by_name(query: str) -> str:
     # the same exact-name rules run_command uses (never a guess).
     found = commands.resolve_command(query)
     if found.ok:
-        return _spawn_cli(found.path, query)
+        return _run_program(found.path, query, approve)
     if found.candidates:
         return (f"No application called '{query}'. Executables that are close: "
                 f"{', '.join(found.candidates)}. Say which one.")
 
     # Or a URL / file path.
     if re.match(r"^(https?|file|mailto)://", query) or Path(query).expanduser().exists():
+        local = Path(query).expanduser()
+        # Handing an executable file to xdg-open can run it, card or no card.
+        if local.is_file() and os.access(local, os.X_OK):
+            return _run_program(str(local.resolve()), query, approve)
         return open_uri(query)
 
     return problem

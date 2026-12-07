@@ -401,6 +401,6 @@ def test_unknown_app_that_is_an_off_path_executable_launches_by_exact_name(machi
     exe = _exe(machine / ".local" / "bin", "agy")
     monkeypatch.setattr(apps.shell, "spawn", lambda args, **k: 1)
     monkeypatch.setattr(commands, "process_running", lambda n: "pid 5")
-    out = apps.launch_by_name("agy")
+    out = apps.launch_by_name("agy", approve=lambda p: None)
     assert "verified: pid 5" in out
     assert appreg.lookup("agy")["id"] == str(exe)
