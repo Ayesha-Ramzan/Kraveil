@@ -58,7 +58,7 @@ SEND_SAMPLE_RATE = 16000
 RECEIVE_SAMPLE_RATE = 24000
 CHANNELS = 1
 CHUNK_SIZE = 1024
-VOICE_NAME = "Charon"
+VOICE_NAME = "Aoede"
 
 # Recognition language. Empty means "let the model guess", which mis-detected
 # English badly enough to render it in Malayalam script.

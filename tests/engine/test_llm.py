@@ -292,7 +292,7 @@ def test_gemini_remains_available_for_voice_and_vision():
 
     # Removing Gemini from the text chain must not touch the voice pipeline.
     assert live.LIVE_MODEL == "models/gemini-3.1-flash-live-preview"
-    assert config.get("voice.live_voice") == "Charon"
+    assert config.get("voice.live_voice") == "Aoede"
     assert config.get("voice.tts_voice") == "en-US-GuyNeural"
     assert config.get("llm.gemini_model")  # still set, for vision
 
