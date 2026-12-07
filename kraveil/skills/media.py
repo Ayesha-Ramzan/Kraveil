@@ -384,6 +384,9 @@ def spotify_play(what: str = "liked songs") -> str:
     player = audio.find_player("spotify")
     if not player:
         launched = apps.launch_by_name("spotify")
+        if launched.startswith("Not started"):
+            # Only a bare executable: open_app is the path that can ask (#14).
+            return f"{launched} Open it with open_app first."
         if "No" in launched and "match" in launched:
             return "Spotify does not appear to be installed."
         player = _wait_for_player("spotify")

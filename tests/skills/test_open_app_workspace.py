@@ -148,7 +148,7 @@ def test_unsupported_desktop_refuses_clearly(monkeypatch, tmp_path):
 
 def test_without_workspace_behaviour_unchanged(monkeypatch, tmp_path):
     called = {}
-    monkeypatch.setattr(apps, "launch_by_name", lambda q: called.setdefault("q", q) and "ok")
+    monkeypatch.setattr(apps, "launch_by_name", lambda q, **kw: called.setdefault("q", q) and "ok")
     assert skill_apps.open_app("foot") == "ok"
     assert called["q"] == "foot"
 

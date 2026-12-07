@@ -6,6 +6,7 @@ synthetic keystrokes; here we resolve real ``.desktop`` entries.
 
 from __future__ import annotations
 
+import os
 import time
 
 from ..platform import apps as apps_platform
@@ -15,8 +16,30 @@ from ..registry import skill
 from ..safety import Danger, Verdict, describe_targets, enforce
 
 
+def program_approval(skill_name: str, source: str):
+    """Card for running a program that is not an installed application (#14).
+
+    ``owner_only``: auto-approve and "Always" rules must not answer it, or the
+    model could start any PATH binary without the owner seeing which one.
+    """
+    def approve(path: str) -> None:
+        real = os.path.realpath(path)
+        shown = path if real == path else f"{path} (-> {real})"
+        enforce(
+            Verdict(Danger.DESTRUCTIVE, owner_only=True,
+                    reasons=["runs a program that is not an installed application"]),
+            f"run program {shown}",
+            skill=skill_name,
+            source=source,
+            targets=describe_targets(f"program:{real}", path),
+        )
+
+    return approve
+
+
 @skill(category="apps", danger=Danger.MODERATE)
-def open_app(app_name: str, workspace: str = "", focus: bool = True) -> str:
+def open_app(app_name: str, workspace: str = "", focus: bool = True,
+             _source: str = "local") -> str:
     """Launch an application by name. Focuses it if it is already running.
 
     With a workspace it starts a new instance there and, by default, takes
@@ -35,7 +58,7 @@ def open_app(app_name: str, workspace: str = "", focus: bool = True) -> str:
         return "Which application should I open?"
     if str(workspace).strip():
         return apps_platform.launch_on_workspace(app_name, workspace, focus=focus)
-    return apps_platform.launch_by_name(app_name)
+    return apps_platform.launch_by_name(app_name, approve=program_approval("open_app", _source))
 
 
 @skill(category="apps", danger=Danger.SAFE)
