@@ -158,6 +158,7 @@ export function Console({
   onReset,
   onCancel,
   cancelling,
+  speaking,
   voicePhase,
   voiceStopping,
   voiceMode,
@@ -185,6 +186,8 @@ export function Console({
   onReset: () => void;
   onCancel: () => void;
   cancelling: boolean;
+  /** A typed reply is being read aloud. */
+  speaking: boolean;
   voicePhase: VoicePhase;
   voiceStopping: boolean;
   voiceMode: "local" | "live";
@@ -476,7 +479,8 @@ export function Console({
         {/* One control, two jobs. While a turn is running the only useful
             action is stopping it, and a disabled "Working…" button was
             occupying exactly the spot a stop belongs in. */}
-        {busy ? (
+        {/* Stop also silences a spoken reply; typing brings Send back. */}
+        {busy || (speaking && !draft.trim()) ? (
           <Button variant="danger" onClick={onCancel} disabled={cancelling}>
             {cancelling ? "Stopping…" : "Stop"}
           </Button>

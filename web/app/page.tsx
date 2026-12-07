@@ -109,6 +109,7 @@ export default function Page() {
     run,
     cancel,
     cancelling,
+    speaking,
     jobEvents,
     routineEvents,
     respondToConfirm,
@@ -400,6 +401,7 @@ export default function Page() {
           onReset={reset}
           onCancel={cancel}
           cancelling={cancelling}
+          speaking={speaking}
           voicePhase={voicePhase}
           voiceStopping={voiceStopping}
           voiceMode={voiceMode}

@@ -35,6 +35,8 @@ import {
 } from "@/lib/agents";
 import { roveIndex } from "@/lib/panes";
 import { BLINK_PATCH, PICTURE_PX } from "@/lib/blinkPatch";
+import { MOUTH_PATCH } from "@/lib/mouthPatch";
+import { useLips } from "@/lib/useLips";
 import {
   CORE,
   PICTURE,
@@ -397,6 +399,8 @@ export function Portrait({
   const reduced = useReducedMotion();
   const blinkRef = useRef<HTMLImageElement>(null);
   useBlink(blinkRef, visible && !reduced);
+  const mouthRef = useRef<HTMLDivElement>(null);
+  useLips(mouthRef, MOUTH_PATCH.frames, visible && !reduced);
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     const nodes = Array.from(event.currentTarget.querySelectorAll<HTMLElement>("[data-agent-node]"));
@@ -488,6 +492,24 @@ export function Portrait({
                 top: `${(BLINK_PATCH.y / PICTURE_PX.height) * 100}%`,
                 width: `${(BLINK_PATCH.width / PICTURE_PX.width) * 100}%`,
                 height: `${(BLINK_PATCH.height / PICTURE_PX.height) * 100}%`,
+                opacity: 0,
+              }}
+            />
+            {/* The talking mouth: a strip of openings (make_bot_assets.py).
+                Hidden at rest, so silence is the picture's own closed lips. */}
+            <div
+              ref={mouthRef}
+              data-mouth=""
+              data-frame="0"
+              aria-hidden
+              className="absolute"
+              style={{
+                left: `${(MOUTH_PATCH.x / PICTURE_PX.width) * 100}%`,
+                top: `${(MOUTH_PATCH.y / PICTURE_PX.height) * 100}%`,
+                width: `${(MOUTH_PATCH.width / PICTURE_PX.width) * 100}%`,
+                height: `${(MOUTH_PATCH.height / PICTURE_PX.height) * 100}%`,
+                backgroundImage: "url(/kraveil/bot-mouth.webp)",
+                backgroundSize: `${MOUTH_PATCH.frames * 100}% 100%`,
                 opacity: 0,
               }}
             />
