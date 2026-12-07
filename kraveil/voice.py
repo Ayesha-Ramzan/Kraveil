@@ -9,16 +9,20 @@ Two modes, because the original's mechanism needs a key the user may not have:
 ``live``
     The original Kraveil pipeline: a single Gemini Live websocket doing
     speech-in, reasoning and speech-out (``response_modalities=["AUDIO"]``,
-    voice ``Charon``). Restores the exact original behaviour, but requires a
+    voice ``voice.live_voice``). Restores the original behaviour, but requires a
     Gemini key with native-audio access.
 
-Both speak through the same edge-tts voice the Windows build used.
+Local mode speaks through edge-tts. :func:`synthesize` gives other surfaces
+(typed questions in the web UI) the same Gemini voice Live uses.
 """
 
 from __future__ import annotations
 
+import io
+import re
 import threading
 import time
+import wave
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -272,6 +276,116 @@ def _shorten_for_speech(text: str, limit: int) -> str:
         if index > limit * 0.5:
             return window[: index + 1]
     return window.rstrip() + "…"
+
+
+# ---------------------------------------------------------------------------
+# Speech for text replies (#33)
+# ---------------------------------------------------------------------------
+
+# A hard bound on one synthesis: the caller is waiting to play it.
+SYNTHESIS_TIMEOUT = 60.0      # a full 700-char reply measured 26s
+_SAMPLE_RATE = 24000            # Gemini TTS returns 16-bit mono PCM at 24 kHz
+# Without an instruction the TTS model may try to *answer* a question instead of
+# reading it.
+_READ_ALOUD = "Read aloud: "
+
+_MARKDOWN = (
+    (re.compile(r"(```|~~~).*?(\1|\Z)", re.S), " "),          # code is not speech
+    (re.compile(r"!?\[([^\]]*)\]\([^)]*\)"), r"\1"),           # links and images
+    (re.compile(r"<?https?://[^\s>)]+>?"), " link "),
+    (re.compile(r"^[ \t]*\|?[ \t:|-]*-{3,}[ \t:|-]*$", re.M), " "),  # rules
+    (re.compile(r"^[ \t]*(#{1,6}|>+|[-*+])[ \t]+", re.M), ""),  # heading, quote, bullet
+    (re.compile(r"[*`]+|~~"), ""),
+    (re.compile(r"(?<!\w)_+|_+(?!\w)"), ""),                   # keeps snake_case
+    (re.compile(r"\|"), " "),
+)
+
+
+def _plain_for_speech(text: str) -> str:
+    for pattern, replacement in _MARKDOWN:
+        text = pattern.sub(replacement, text)
+    return " ".join(text.split())
+
+
+def _request_speech(text: str) -> bytes:
+    """One Gemini TTS call, returning raw PCM."""
+    from google import genai
+    from google.genai import types
+
+    client = genai.Client(
+        api_key=config.gemini_api_key(),
+        # v1beta: v1 rejects speech_config with a 400. Timeout is in ms.
+        http_options={"api_version": "v1beta", "timeout": int(SYNTHESIS_TIMEOUT * 1000)},
+    )
+    response = client.models.generate_content(
+        model=str(config.get("voice.synthesis_model", "gemini-3.1-flash-tts-preview")),
+        contents=_READ_ALOUD + text,
+        config=types.GenerateContentConfig(
+            response_modalities=["AUDIO"],
+            speech_config=types.SpeechConfig(voice_config=types.VoiceConfig(
+                prebuilt_voice_config=types.PrebuiltVoiceConfig(
+                    voice_name=str(config.get("voice.live_voice") or "Aoede")))),
+        ),
+    )
+    return b"".join(
+        part.inline_data.data
+        for part in response.candidates[0].content.parts
+        if part.inline_data and part.inline_data.data
+    )
+
+
+def synthesize(text: str) -> bytes | None:
+    """Speak ``text`` in the Live voice. Returns WAV bytes, or None.
+
+    Blocking (call it off an event loop) and never raises. None means there is
+    nothing to play: speech is off, no key, nothing speakable, or the request
+    failed or missed its deadline. The audit gets sizes and the error class
+    only: an exception message can echo the reply text or the key.
+    """
+    try:
+        settings = VoiceConfig.from_settings()
+        if not settings.speak_replies or not config.gemini_api_key():
+            return None
+        spoken = _plain_for_speech(text or "")
+        spoken = _shorten_for_speech(spoken, max(1, settings.max_reply_chars))
+        if not spoken:
+            return None
+
+        outcome: dict = {}
+
+        def work() -> None:
+            try:
+                outcome["pcm"] = _request_speech(spoken)
+            except BaseException as exc:
+                outcome["error"] = type(exc).__name__
+                outcome["code"] = getattr(exc, "code", None)
+
+        # The HTTP timeout is per read, so a trickling reply could outlive it.
+        worker = threading.Thread(target=work, name="kraveil-synthesize", daemon=True)
+        worker.start()
+        worker.join(SYNTHESIS_TIMEOUT)
+
+        pcm = outcome.get("pcm")
+        if not pcm:
+            error = outcome.get("error") or ("Timeout" if worker.is_alive() else "NoAudio")
+            audit.record("voice.synthesize_failed", chars=len(spoken),
+                         error=error, code=outcome.get("code"))
+            return None
+
+        buffer = io.BytesIO()
+        with wave.open(buffer, "wb") as out:
+            out.setnchannels(1)
+            out.setsampwidth(2)
+            out.setframerate(_SAMPLE_RATE)
+            out.writeframes(pcm)
+        audit.record("voice.synthesize", chars=len(spoken), bytes=len(pcm))
+        return buffer.getvalue()
+    except Exception as exc:
+        try:
+            audit.record("voice.synthesize_failed", error=type(exc).__name__)
+        except Exception:
+            pass
+        return None
 
 
 class VoiceSession:
@@ -610,7 +724,7 @@ def run_live(observer: VoiceObserver | None = None) -> int:
     """Run the original Gemini Live voice session.
 
     Kept faithful to the Windows build: 16 kHz in, 24 kHz out, native audio
-    responses in the ``Charon`` voice, with Kraveil's skills passed as tool
+    responses in the ``voice.live_voice`` voice, with Kraveil's skills passed as tool
     declarations so the model can act mid-conversation.
     """
     ok, why = live_available()

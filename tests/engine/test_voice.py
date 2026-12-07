@@ -188,7 +188,7 @@ def test_live_uses_the_original_audio_constants():
     # These must match the Windows build exactly or the stream desyncs.
     assert live.SEND_SAMPLE_RATE == 16000
     assert live.RECEIVE_SAMPLE_RATE == 24000
-    assert live.VOICE_NAME == "Charon"
+    assert live.VOICE_NAME == "Aoede"      # female, owner choice (#33)
     assert any("native-audio" in m for m in live.LIVE_FALLBACKS)
 
 
