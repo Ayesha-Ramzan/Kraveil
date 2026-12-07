@@ -1140,7 +1140,9 @@ class Agent:
         """
         from concurrent.futures import ThreadPoolExecutor
 
-        from .safety import _current_principal, _grant_principal, _deny, get_confirmer
+        from .safety import (
+            _current_principal, _deny, _grant_principal, answer_approves, get_confirmer,
+        )
 
         memory = current_memory()
         parent = get_confirmer()
@@ -1159,10 +1161,23 @@ class Agent:
                     from .safety import current_card
 
                     card = current_card() or {}
-                    if set(card.get("targets") or ()) & memory.targets:
+                    targets = set(card.get("targets") or ())
+                    if targets & memory.targets:
                         memory.retried_declined = True
                         return False
-                    return parent(action, detail, danger)
+                    # Record a "no" HERE, before the lock is released: enforce()
+                    # only writes the denial after this call returns (and after
+                    # an audit write), and a worker waiting on this lock got in
+                    # during that gap and asked the same card again (#13).
+                    # A confirmer that raises is a denial too, as in enforce().
+                    try:
+                        answer = parent(action, detail, danger)
+                    except BaseException:
+                        memory.targets.update(targets)
+                        raise
+                    if not answer_approves(answer):
+                        memory.targets.update(targets)
+                    return answer
             if hasattr(parent, "attended"):
                 confirmer.attended = parent.attended  # type: ignore[attr-defined]
 
