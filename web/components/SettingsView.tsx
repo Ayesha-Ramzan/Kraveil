@@ -20,6 +20,7 @@ import { Button, Chip, Empty, Input, Panel, SectionTitle } from "./ui";
 import type { PolicyState } from "@/lib/usePolicy";
 import { AlwaysRules } from "./AlwaysRules";
 import { PolicyPanel } from "./PolicyPanel";
+import { WakePanel } from "./WakePanel";
 import { Screen } from "./Shell";
 
 type Json = string | number | boolean | null | Json[] | { [k: string]: Json };
@@ -415,6 +416,10 @@ export function SettingsView({
             </Panel>
           </div>
         )}
+
+        <div className="mb-4">
+          <WakePanel />
+        </div>
 
         <div className="mb-4">
           <PolicyPanel policy={policy} />
