@@ -565,9 +565,34 @@ def create_app(token: str | None = None) -> Any:
     # The wizard's own state is one boolean, `setup.completed`, written through
     # /api/settings like any setting. No endpoint here touches safety.
 
+    def _key_entry_block(request: Request) -> str:
+        """Why this request may not save a provider key, or "" if it may.
+
+        Two rules, both enforced here and merely explained by the UI:
+        1. A key never crosses the network in clear text: the peer must be
+           loopback, or the connection must be TLS (`serve --lan` serves https).
+           `X-Forwarded-*` is ignored on purpose: it is client-controlled.
+        2. Owner's browser only. A paired phone's token could otherwise swap in
+           an attacker's provider key and read the owner's prompts in that
+           provider's dashboard. The phone channel is told apart by its UI token
+           (`webauth.ui_token_device`), exactly as `_principal_of` does.
+        """
+        if _principal_of(request) != "browser":
+            return ("Keys can only be saved from the owner's browser on this computer, not from "
+                    "a paired phone. Open Kraveil as http://127.0.0.1:8787 here, or add the key "
+                    "to api_keys.json.")
+        peer = request.client.host if request.client else ""
+        if request.url.scheme != "https" and not _is_loopback_peer(peer):
+            return ("A key must not cross the network in clear text. Open Kraveil as "
+                    "http://127.0.0.1:8787 on this computer, or add the key to api_keys.json.")
+        return ""
+
     @app.get("/api/setup/checks", dependencies=auth)
-    def api_setup_checks() -> dict[str, Any]:
-        return _setup_checks()
+    def api_setup_checks(request: Request) -> dict[str, Any]:
+        out = _setup_checks()
+        reason = _key_entry_block(request)
+        out["key_entry"] = {"allowed": not reason, "reason": reason}
+        return out
 
     #   POST /api/setup/key            {"provider", "key"}  -> {"ok", "saved", "shadowed"}
     #   POST /api/setup/test-provider  {"provider"}         -> {"ok", "category", "message"}
@@ -578,6 +603,11 @@ def create_app(token: str | None = None) -> Any:
 
     @app.post("/api/setup/key", dependencies=auth)
     async def api_setup_key(request: Request) -> Any:
+        # Before the body is even read: a refused request never touches the key.
+        blocked = _key_entry_block(request)
+        if blocked:
+            audit.record("web.setup_key_refused")
+            return JSONResponse({"detail": blocked}, status_code=403)
         try:
             body = await request.json()
         except Exception:

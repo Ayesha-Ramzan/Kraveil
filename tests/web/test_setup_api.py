@@ -49,7 +49,9 @@ def setup(monkeypatch):
     monkeypatch.setattr(detect, "missing_report",
                         lambda: [("screenshots", "grim or grimblast", "grim")])
     monkeypatch.setattr(config, "api_keys", lambda: {"gemini_api_key": SECRET})
-    client = TestClient(create_app(TOKEN), base_url="http://127.0.0.1:8787")
+    # The peer is loopback by default, like a browser on the laptop itself.
+    client = TestClient(create_app(TOKEN), base_url="http://127.0.0.1:8787",
+                        client=("127.0.0.1", 50000))
     return client, state
 
 
@@ -237,3 +239,67 @@ def test_checks_list_the_providers_that_can_take_a_key(setup):
     ids = [c["id"] for c in body["providers"]["choices"]]
     assert "gemini" in ids and "zen" in ids
     assert all(set(c) == {"id", "label", "has_key"} for c in body["providers"]["choices"])
+
+
+# ---------------------------------------------------------------------------
+# Who may save a key, and from where (review of #18)
+# ---------------------------------------------------------------------------
+
+def _client(peer, base="http://127.0.0.1:8787"):
+    return TestClient(create_app(TOKEN), base_url=base, client=(peer, 50000))
+
+
+def _save(client, headers=HEAD):
+    return client.post("/api/setup/key", headers=headers, json={"provider": "gemini", "key": KEY})
+
+
+@pytest.mark.parametrize("peer", ["127.0.0.1", "::1", "127.0.0.5"])
+def test_loopback_peer_may_save(setup, keystore, peer):
+    r = _save(_client(peer))
+    assert r.status_code == 200
+    assert (keystore[0] / "api_keys.json").exists()
+
+
+@pytest.mark.parametrize("peer", ["192.168.1.20", "10.0.0.7", "8.8.8.8", "testclient"])
+def test_plain_http_from_the_network_is_refused_and_writes_nothing(setup, keystore, peer):
+    path, lines = keystore
+    r = _save(_client(peer))
+    assert r.status_code == 403
+    assert "clear text" in r.json()["detail"] and KEY not in r.text
+    assert not (path / "api_keys.json").exists()
+    assert KEY not in json.dumps(lines) and ("web.setup_key_refused", {}) in lines
+
+
+def test_a_forwarded_header_cannot_make_a_remote_peer_loopback(setup, keystore):
+    r = _client("192.168.1.20").post(
+        "/api/setup/key", headers={**HEAD, "X-Forwarded-For": "127.0.0.1", "Forwarded": "for=127.0.0.1"},
+        json={"provider": "gemini", "key": KEY})
+    assert r.status_code == 403 and not (keystore[0] / "api_keys.json").exists()
+
+
+def test_tls_from_the_network_is_allowed(setup, keystore):
+    # `serve --lan` serves https; the Host stays the loopback name so the Host gate passes.
+    r = _save(_client("192.168.1.20", base="https://127.0.0.1:8787"))
+    assert r.status_code == 200 and (keystore[0] / "api_keys.json").exists()
+
+
+def test_a_paired_phone_token_cannot_save_a_key(setup, keystore):
+    from kraveil import webauth
+
+    token, _exp, _ttl = webauth.issue_ui_token("phone-1")
+    r = _save(_client("127.0.0.1"), headers={"Authorization": f"Bearer {token}"})
+    assert r.status_code == 403 and "paired phone" in r.json()["detail"]
+    assert KEY not in r.text and not (keystore[0] / "api_keys.json").exists()
+
+
+def test_checks_tell_the_ui_whether_key_entry_is_allowed(setup):
+    ok = _client("127.0.0.1").get("/api/setup/checks", headers=HEAD).json()["key_entry"]
+    assert ok == {"allowed": True, "reason": ""}
+    lan = _client("192.168.1.20").get("/api/setup/checks", headers=HEAD).json()["key_entry"]
+    assert lan["allowed"] is False and "127.0.0.1" in lan["reason"]
+    from kraveil import webauth
+
+    token, _e, _t = webauth.issue_ui_token("phone-2")
+    ph = _client("127.0.0.1").get("/api/setup/checks",
+                                  headers={"Authorization": f"Bearer {token}"}).json()["key_entry"]
+    assert ph["allowed"] is False and "paired phone" in ph["reason"]

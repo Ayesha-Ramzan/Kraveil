@@ -30,6 +30,9 @@ export interface ProviderChoice {
 
 export interface Checks {
   choices: ProviderChoice[];
+  /** Whether THIS page may send a key. The server enforces it; this only explains. */
+  keyAllowed: boolean;
+  keyBlockReason: string;
   firstRun: boolean;
   completed: boolean;
   usable: string[];
@@ -62,8 +65,12 @@ export function parseChecks(raw: unknown): Checks {
     .map(obj)
     .map((c) => ({ id: str(c.id, 40), label: str(c.label, 60), hasKey: c.has_key === true }))
     .filter((c) => c.id);
+  const keyEntry = obj(r.key_entry);
   return {
     choices,
+    // Missing or malformed means "no": a key field is only offered on an explicit yes.
+    keyAllowed: keyEntry.allowed === true,
+    keyBlockReason: str(keyEntry.reason, 400),
     // Only an explicit true opens the wizard on its own.
     firstRun: r.first_run === true,
     completed: r.completed === true,

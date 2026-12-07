@@ -74,6 +74,16 @@ test("summary is honest about what was skipped or broken", () => {
 
 import { parseTest, saveNote } from "./setup.ts";
 
+test("the key field is offered only on an explicit yes from the server", () => {
+  assert.equal(parseChecks(raw()).keyAllowed, false);
+  assert.equal(parseChecks(raw({ key_entry: "yes" })).keyAllowed, false);
+  assert.equal(parseChecks(raw({ key_entry: { allowed: "true" } })).keyAllowed, false);
+  const ok = parseChecks(raw({ key_entry: { allowed: true, reason: "" } }));
+  assert.equal(ok.keyAllowed, true);
+  const no = parseChecks(raw({ key_entry: { allowed: false, reason: "open 127.0.0.1" } }));
+  assert.deepEqual([no.keyAllowed, no.keyBlockReason], [false, "open 127.0.0.1"]);
+});
+
 test("provider choices parse defensively", () => {
   const c = parseChecks(raw({ providers: { usable: [], choices: [{ id: "gemini", label: "Google Gemini", has_key: true }, { label: "no id" }, 7] } }));
   assert.deepEqual(c.choices, [{ id: "gemini", label: "Google Gemini", hasKey: true }]);

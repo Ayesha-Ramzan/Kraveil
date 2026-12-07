@@ -240,7 +240,7 @@ function ModelStep({
   };
 
   const save = async () => {
-    if (latch.current) return;
+    if (latch.current || !checks.keyAllowed) return;
     if (!key.trim()) {
       setSaved({ ok: false, message: "Paste the key first." });
       return;
@@ -305,20 +305,34 @@ function ModelStep({
               </option>
             ))}
           </select>
-          <Input
-            secret
-            label="API key"
-            value={key}
-            onChange={setKey}
-            onEnter={() => void save()}
-            placeholder={chosen?.hasKey ? "Paste a new key to replace the stored one" : "Paste the API key"}
-            mono
-            className="w-full"
-          />
+          {checks.keyAllowed ? (
+            <Input
+              secret
+              label="API key"
+              value={key}
+              onChange={setKey}
+              onEnter={() => void save()}
+              placeholder={chosen?.hasKey ? "Paste a new key to replace the stored one" : "Paste the API key"}
+              mono
+              className="w-full"
+            />
+          ) : (
+            // The server refuses this page (clear-text network or a paired phone);
+            // the field is not even drawn, and the owner can carry on.
+            <AdviceBlock
+              advice={{
+                what: "A key cannot be entered on this page.",
+                cause: checks.keyBlockReason || "This page is not allowed to send a key.",
+                fix: "Open Kraveil as http://127.0.0.1:8787 on this computer, or add the key to api_keys.json. You can continue without it.",
+              }}
+            />
+          )}
           <div className="flex flex-wrap items-center gap-2">
-            <Button onClick={() => void save()} disabled={busy !== ""} variant="primary">
-              {busy === "save" ? "Saving…" : "Save key"}
-            </Button>
+            {checks.keyAllowed && (
+              <Button onClick={() => void save()} disabled={busy !== ""} variant="primary">
+                {busy === "save" ? "Saving…" : "Save key"}
+              </Button>
+            )}
             <Button onClick={() => void test()} disabled={busy !== "" || !chosen?.hasKey}>
               {busy === "test" ? "Testing…" : "Test"}
             </Button>
