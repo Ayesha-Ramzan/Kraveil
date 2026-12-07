@@ -36,6 +36,7 @@ import { PhonesView } from "@/components/PhonesView";
 import { ProposalsView } from "@/components/ProposalsView";
 import { ScreenView } from "@/components/ScreenView";
 import { SettingsView } from "@/components/SettingsView";
+import { SetupWizard } from "@/components/SetupWizard";
 import {
   ConfirmOverlay,
   Dock,
@@ -59,6 +60,7 @@ import {
 import type { SkillInfo, StateSnapshot, SystemSnapshot } from "@/lib/protocol";
 import { isVoiceLive } from "@/lib/protocol";
 import { api } from "@/lib/session";
+import { parseChecks, shouldAutoOpen } from "@/lib/setup";
 import { useResource } from "@/lib/useApi";
 import { useKraveil } from "@/lib/useKraveil";
 import { usePolicy } from "@/lib/usePolicy";
@@ -132,6 +134,26 @@ export default function Page() {
   const openAgent = useCallback((name: string) => go({ kind: "agent", name }), [go]);
 
   const policy = usePolicy();
+  // First-run setup: opens by itself only when the server says first_run (never
+  // completed and no provider works). `setupDone` makes Finish/Skip final for
+  // this page even if saving the flag fails, so it can never pop up again at once.
+  const setupChecks = useResource<unknown>("/api/setup/checks", 0, 12_000);
+  const [setupManual, setSetupManual] = useState(false);
+  const [setupDone, setSetupDone] = useState(false);
+  const setupOpen =
+    setupManual || shouldAutoOpen(setupChecks.data ? parseChecks(setupChecks.data) : null, setupDone);
+  const finishSetup = useCallback(() => {
+    setSetupDone(true);
+    setSetupManual(false);
+    // Best effort: the wizard is already closed whatever the answer is.
+    void api("/api/settings", {
+      method: "POST",
+      body: JSON.stringify({ setup: { completed: true } }),
+      signal: AbortSignal.timeout(12_000),
+    })
+      .then(() => setupChecks.reload())
+      .catch(() => {});
+  }, [setupChecks]);
   const skills = useResource<{ skills: SkillInfo[] }>("/api/skills");
   const state = useResource<StateSnapshot>("/api/state");
   // Polled once here and shared, so every pane shows the same vitals rather
@@ -292,7 +314,7 @@ export default function Page() {
   }, [agents.order, agents.agents, busy, reset, waiting, closePane, openModule, openAgent]);
 
   const voiceLive = isVoiceLive(voicePhase);
-  const paneOpen = route.kind !== "home";
+  const paneOpen = route.kind !== "home" || setupOpen;
   const confirms = overlayConfirms(panelConfirms, messages, paneOpen);
 
   const pane = (() => {
@@ -326,7 +348,7 @@ export default function Page() {
       models: <ModelsView />,
       brain: <BrainView run={run} />,
       activity: <ActivityView />,
-      settings: <SettingsView policy={policy} />,
+      settings: <SettingsView policy={policy} onRunSetup={() => setSetupManual(true)} />,
       proposals: (
         <ProposalsView proposals={proposals} onMerge={mergeProposals} onRefresh={loadProposals} />
       ),
@@ -434,10 +456,16 @@ export default function Page() {
 
       <Dock route={route} onOpen={openModule} badges={{ proposals: pendingCount(proposals) }} />
 
-      {pane && (
-        <Pane title={pane.title} eyebrow={pane.eyebrow} onClose={closePane}>
-          {pane.body}
+      {setupOpen ? (
+        <Pane title="Set up Kraveil" eyebrow="Setup" onClose={finishSetup}>
+          <SetupWizard onFinish={finishSetup} />
         </Pane>
+      ) : (
+        pane && (
+          <Pane title={pane.title} eyebrow={pane.eyebrow} onClose={closePane}>
+            {pane.body}
+          </Pane>
+        )
       )}
 
       <ConfirmOverlay
