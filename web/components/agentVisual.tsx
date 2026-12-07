@@ -112,11 +112,14 @@ export function StateGlyph({
 export function StateRing({
   state,
   size,
+  colour: colourOverride,
 }: {
   state: AgentStateName;
   size: number | string;
+  /** The portrait sits on an always-white stage and brings its own state colours. */
+  colour?: string;
 }) {
-  const colour = STATE_COLOUR[state];
+  const colour = colourOverride ?? STATE_COLOUR[state];
   const r = 28;
   const circ = 2 * Math.PI * r;
   const arc =

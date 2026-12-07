@@ -24,8 +24,8 @@ import { overlayAgents, tasksAll, tasksFor, type Task } from "@/lib/tasks";
 import { AppsView } from "@/components/AppsView";
 import { AutoBanner } from "@/components/AutoBanner";
 import { BrainView } from "@/components/BrainView";
-import { Constellation, AgentStrip } from "@/components/Constellation";
 import { Console } from "@/components/Console";
+import { Home } from "@/components/Home";
 import { ControlView } from "@/components/ControlView";
 import { FilesView } from "@/components/FilesView";
 import { HabitsView } from "@/components/HabitsView";
@@ -39,6 +39,7 @@ import { SettingsView } from "@/components/SettingsView";
 import { SetupWizard } from "@/components/SetupWizard";
 import {
   ConfirmOverlay,
+  Deck,
   Dock,
   Hud,
   Pane,
@@ -374,10 +375,10 @@ export default function Page() {
 
       <AutoBanner policy={policy} />
 
-      {/* The command deck: composer above, dock below, both bottom centre. The
-          left edge is empty canvas; `main` leaves room for the dock under the
-          composer (bar height on a phone, capsule + gap on desktop). */}
-      <main className="relative flex min-h-0 flex-1 flex-col pb-[var(--dock-height)] sm:pb-[4.75rem] lg:pb-[9.75rem]">
+      {/* The home is the Orchestrator portrait; the command deck (command bar
+          with the dock under it) is fixed at the bottom and `main` leaves room
+          for it. Console hands the finished pieces to the layout as slots. */}
+      <main className="relative flex min-h-0 flex-1 flex-col pb-[var(--deck-height)]">
         {connection === "unauthorized" && (
           <div
             className="mx-3 mt-3 rounded-[var(--radius)] border-l-2 px-3 py-2 text-[length:var(--text-sm)]"
@@ -389,72 +390,72 @@ export default function Page() {
           </div>
         )}
 
-        <AgentStrip
-          model={shown}
-          voiceThinking={voicePhase === "thinking"}
-          onOpenAgent={openAgent}
-          onReview={focusConfirmation}
-        />
-        {/* Wide screens: the constellation takes the left half and the stream
-            the right, so neither is a small island in an empty canvas. Narrower
-            desktops stack them. */}
-        <div className="flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)]">
-        <div className="hidden shrink-0 sm:block max-lg:h-[clamp(20rem,44dvh,28rem)] lg:min-h-0 lg:h-auto">
-          <Constellation
-            model={shown}
-            voiceThinking={voicePhase === "thinking"}
-            onOpenAgent={openAgent}
-            onReview={focusConfirmation}
-          />
-        </div>
-
-        <div className="min-h-0 flex-1">
-          <Console
-            messages={messages}
-            busy={busy}
-            connection={connection}
-            skills={hello?.skills}
-            onAsk={ask}
-            onRespond={respondToConfirm}
-            onReset={reset}
-            onCancel={cancel}
-            cancelling={cancelling}
-            voicePhase={voicePhase}
-            voiceStopping={voiceStopping}
-            voiceMode={voiceMode}
-            voiceError={voiceError}
-            voiceNote={voiceNotes[voiceNotes.length - 1] ?? ""}
-            voiceReady={audioChoice === "device" ? !deviceAudioReason : voiceReady}
-            // Switching pipelines is a laptop-mic thing: device audio only
-            // exists on Live.
-            canSwitchPipeline={localReady && liveConfigured && audioChoice === "laptop"}
-            voiceUnavailableReason={
-              audioChoice === "device" ? deviceAudioReason : voiceUnavailableReason
-            }
-            audioChoice={audioChoice}
-            onAudioChoice={setAudioChoice}
-            deviceAudioReason={deviceAudioReason}
-            onSelectText={stopVoice}
-            onSelectVoice={selectVoice}
-            onRestartVoice={restartVoice}
-            onDismissVoiceError={dismissVoiceError}
-            taskTray={(hero) => (
-              <TaskTray
-                tasks={tasks}
-                hero={hero}
-                cancelling={cancellingTasks}
-                onCancel={cancelTask}
-                onCancelAll={cancelAllTasks}
-                onKeep={dismissTaskNotice}
-                onSeen={markTaskSeen}
+        <Console
+          messages={messages}
+          busy={busy}
+          connection={connection}
+          skills={hello?.skills}
+          onAsk={ask}
+          onRespond={respondToConfirm}
+          onReset={reset}
+          onCancel={cancel}
+          cancelling={cancelling}
+          voicePhase={voicePhase}
+          voiceStopping={voiceStopping}
+          voiceMode={voiceMode}
+          voiceError={voiceError}
+          voiceNote={voiceNotes[voiceNotes.length - 1] ?? ""}
+          voiceReady={audioChoice === "device" ? !deviceAudioReason : voiceReady}
+          // Switching pipelines is a laptop-mic thing: device audio only
+          // exists on Live.
+          canSwitchPipeline={localReady && liveConfigured && audioChoice === "laptop"}
+          voiceUnavailableReason={
+            audioChoice === "device" ? deviceAudioReason : voiceUnavailableReason
+          }
+          audioChoice={audioChoice}
+          onAudioChoice={setAudioChoice}
+          deviceAudioReason={deviceAudioReason}
+          onSelectText={stopVoice}
+          onSelectVoice={selectVoice}
+          onRestartVoice={restartVoice}
+          onDismissVoiceError={dismissVoiceError}
+          taskTray={(hero) => (
+            <TaskTray
+              tasks={tasks}
+              hero={hero}
+              cancelling={cancellingTasks}
+              onCancel={cancelTask}
+              onCancelAll={cancelAllTasks}
+              onKeep={dismissTaskNotice}
+              onSeen={markTaskSeen}
+            />
+          )}
+        >
+          {(slots) => (
+            <>
+              <div className="min-h-0 flex-1">
+                <Home
+                  model={shown}
+                  voiceThinking={voicePhase === "thinking"}
+                  slots={slots}
+                  onOpenAgent={openAgent}
+                  onReview={focusConfirmation}
+                />
+              </div>
+              <Deck
+                composer={slots.composer}
+                dock={
+                  <Dock
+                    route={route}
+                    onOpen={openModule}
+                    badges={{ proposals: pendingCount(proposals) }}
+                  />
+                }
               />
-            )}
-          />
-        </div>
-        </div>
+            </>
+          )}
+        </Console>
       </main>
-
-      <Dock route={route} onOpen={openModule} badges={{ proposals: pendingCount(proposals) }} />
 
       {setupOpen ? (
         <Pane title="Set up Kraveil" eyebrow="Setup" onClose={finishSetup}>

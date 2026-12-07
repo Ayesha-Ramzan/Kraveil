@@ -396,8 +396,8 @@ textarea[data-composer]:focus-visible {
    dock bar, so the dock stays reachable and nothing scrolls sideways. */
 .pane-sheet {
   top: calc(var(--hud-height) + 0.75rem);
-  /* Above the command deck (composer + dock), which stays visible below. */
-  bottom: 6.25rem;
+  /* Above the command deck (command bar + dock), which stays visible below. */
+  bottom: var(--deck-height);
   left: 1rem;
   right: 1rem;
   margin-inline: auto;
@@ -409,7 +409,7 @@ textarea[data-composer]:focus-visible {
 @media (max-width: 639px) {
   .pane-sheet {
     top: calc(var(--hud-height) + 0.5rem);
-    bottom: var(--dock-height);
+    bottom: var(--deck-height);
     left: 0;
     right: 0;
     max-width: none;

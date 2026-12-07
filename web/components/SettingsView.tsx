@@ -20,6 +20,7 @@ import { Button, Chip, Empty, Input, Panel, SectionTitle } from "./ui";
 import type { PolicyState } from "@/lib/usePolicy";
 import { AlwaysRules } from "./AlwaysRules";
 import { PolicyPanel } from "./PolicyPanel";
+import { ThemePanel } from "./ThemePanel";
 import { WakePanel } from "./WakePanel";
 import { Screen } from "./Shell";
 
@@ -403,6 +404,10 @@ export function SettingsView({
             {error}
           </div>
         )}
+
+        <div className="mb-4">
+          <ThemePanel />
+        </div>
 
         {onRunSetup && (
           <div className="mb-4">
