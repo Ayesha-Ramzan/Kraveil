@@ -446,3 +446,85 @@ textarea[data-composer]:focus-visible {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* -- v3 portrait motion (slow on purpose: owner's words "slow, real, never fast") --
+   Only `stroke-dashoffset`, `transform` and `opacity` move; no JavaScript runs per
+   frame. Reduced motion and a hidden tab both stop it (below). */
+
+/* Rings and arcs crawl round their circle: each ring is its own layer, rotated by
+   `transform` (composited, no repaint). A rotating dashed circle IS dashes
+   travelling along it; arcs keep their length and gaps. --dur = one revolution,
+   --dir = -1 runs it the other way. Distances are tiny but the layer is a
+   square, so its wrapper clips it (see Rings): no overflow, no sideways scroll. */
+@keyframes ring-spin {
+  to { transform: rotate(360deg); }
+}
+.ring-run {
+  will-change: transform;
+  animation: ring-spin var(--dur, 80s) linear infinite;
+  animation-direction: var(--spin, normal);
+}
+
+/* Connectors: shift the dash pattern by exactly one period (--p) per cycle, from
+   the core outward, so the loop has no seam. */
+@keyframes connector-flow {
+  to { stroke-dashoffset: calc(var(--p, 2.8) * -1); }
+}
+.connector-flow {
+  animation: connector-flow var(--dur, 8s) linear infinite;
+}
+
+/* Forehead shine: a narrow light band sweeps the triangle in ~1.7 s, then rests,
+   every 4.6 s, eased at both ends and fading in and out so it never flashes. */
+@keyframes shine-move {
+  0% { transform: translateX(-100%); }
+  38%, 100% { transform: translateX(260%); }
+}
+@keyframes shine-fade {
+  0% { opacity: 0; }
+  7%, 31% { opacity: 1; }
+  38%, 100% { opacity: 0; }
+}
+.shine-band {
+  /* Two animations so the travel is eased on its own and the fade in/out can
+     never read as a flash. Only transform + opacity: composited, no repaint. */
+  animation: shine-move 4.6s ease-in-out infinite, shine-fade 4.6s linear infinite;
+  opacity: 0;
+  will-change: transform, opacity;
+  background: linear-gradient(100deg, transparent 0%, rgb(255 255 255 / 0.92) 38%, rgb(255 255 255 / 0.92) 62%, transparent 100%);
+}
+/* The glow breathes only while the light passes (0-45% of the cycle) and rests
+   at a constant faint level otherwise, so the page is not animating all the time. */
+@keyframes shine-glow {
+  0% { opacity: 0.25; }
+  20% { opacity: 0.6; }
+  45%, 100% { opacity: 0.25; }
+}
+.shine-glow {
+  opacity: 0.25;
+  animation: shine-glow 4.6s ease-in-out infinite;
+  will-change: opacity;
+  background: radial-gradient(closest-side, rgb(255 50 50 / 0.55), rgb(255 50 50 / 0.18) 55%, transparent 100%);
+}
+
+/* Reduced motion: nothing moves, the picture is still complete (open eyes, the
+   mark lit statically, dashes at rest). Overrides the generic rule above. */
+@media (prefers-reduced-motion: reduce) {
+  .ring-run,
+  .connector-flow,
+  .shine-band,
+  .shine-glow {
+    animation: none !important;
+  }
+  .shine-band {
+    opacity: 0;
+  }
+}
+
+/* A hidden or covered stage pauses everything it animates. */
+.portrait-stage[data-paused] .ring-run,
+.portrait-stage[data-paused] .connector-flow,
+.portrait-stage[data-paused] .shine-band,
+.portrait-stage[data-paused] .shine-glow {
+  animation-play-state: paused;
+}

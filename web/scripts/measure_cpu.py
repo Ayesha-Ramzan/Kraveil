@@ -9,6 +9,7 @@ Run it on the old and the new build to see what the motion costs:
 
     PYTHONPATH=. .venv/bin/python web/scripts/measure_cpu.py [seconds=30] [--hidden] [--reduced]
 
+--css RULES inject CSS (ablation: switch parts off to see what each costs)
 --hidden   open a second tab on top so the home tab is hidden (nothing may run)
 --reduced  emulate prefers-reduced-motion: reduce
 """
@@ -89,7 +90,12 @@ def main() -> int:
     reduced = "--reduced" in sys.argv
     port = v3.start_server()
     with sync_playwright() as p:
-        browser = p.chromium.launch(executable_path=v3.CHROME, args=["--no-sandbox"])
+        # Headless Chrome rasterises in software unless told otherwise, which makes
+        # every 60 fps frame cost a core and hides what the page itself costs.
+        # --gpu asks for the real GPU (what the owner's browser uses).
+        gpu = ["--use-gl=angle", "--use-angle=gl", "--enable-gpu-rasterization", "--ignore-gpu-blocklist",
+               "--enable-zero-copy"] if "--gpu" in sys.argv else []
+        browser = p.chromium.launch(executable_path=v3.CHROME, args=["--no-sandbox", *gpu])
         ctx = browser.new_context(
             viewport={"width": 1440, "height": 900},
             reduced_motion="reduce" if reduced else "no-preference",
@@ -97,6 +103,10 @@ def main() -> int:
         page = ctx.new_page()
         v3.install(page, [], {})
         v3.goto(page, port)
+        # --css "<rules>": switch parts off to see what each costs, e.g.
+        #   --css ".ring-run{animation:none!important}"
+        if "--css" in sys.argv:
+            page.add_style_tag(content=sys.argv[sys.argv.index("--css") + 1])
         if hidden:
             other = ctx.new_page()
             other.goto("about:blank")
