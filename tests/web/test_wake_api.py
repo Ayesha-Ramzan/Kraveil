@@ -17,6 +17,7 @@ from kraveil import server as server_mod
 from kraveil import webauth
 from kraveil.server import create_app
 
+REAL_VOICE_SESSION = voice.VoiceSession      # `voice_path` swaps in a fake for the transport tests
 TOKEN = "t" * 32
 HEAD = {"Authorization": f"Bearer {TOKEN}"}
 WS_HEADERS = {"Host": "127.0.0.1:8787"}
@@ -301,7 +302,7 @@ def test_the_manual_button_still_starts_voice_and_the_wake_word_path_is_untouche
     # The spoken wake word (`voice.wake_word`) is gated inside the voice session
     # and is independent of the sound listener, running or not.
     listener.running = True
-    session = voice.VoiceSession(settings=voice.VoiceConfig(wake_word="kraveil"))
+    session = REAL_VOICE_SESSION(settings=voice.VoiceConfig(wake_word="kraveil"))
     assert session._wake_word_ok("kraveil what is the time")[0] is True
     assert session._wake_word_ok("what is the time")[0] is False
 
