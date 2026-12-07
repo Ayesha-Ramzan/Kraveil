@@ -12,8 +12,8 @@ Two things are done to the owner's clean pictures:
    by one pixel so there is no white halo on the rings.
 
 The pictures are NOT pixel-aligned (the closed head sits left of the open one):
-they are exported unchanged in size and position, and the blink patch is aligned
-where it is used (part 2 of the v3 UI).
+only the open one ships whole. The closed one supplies the blink patch
+(`bot-blink.webp` + `web/lib/blinkPatch.ts`), aligned per eye, see below.
 
 Run from the repo root:  .venv/bin/python web/scripts/make_bot_assets.py
 Needs PIL + numpy (both are in the venv). `--debug DIR` also writes the pictures

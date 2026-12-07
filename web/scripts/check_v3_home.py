@@ -132,7 +132,6 @@ RUNNING = """() => {
     flowing: running('.connector-flow'),
     band: names('.shine-band').length,
     bandRunning: running('.shine-band'),
-    glowRunning: running('.shine-glow'),
     patch: names('[data-blink]').length,
     patchOpacity: Number(getComputedStyle(document.querySelector('[data-blink]')).opacity),
     paused: !!document.querySelector('.portrait-stage[data-paused]'),
@@ -152,7 +151,13 @@ def motion_checks(browser, port: int) -> None:
     r = page.evaluate(RUNNING)
     expect(r["rings"] == 6 and r["ringsRunning"] == 6, f"motion: 6 rings/arcs crawl ({r['ringsRunning']}/{r['rings']})")
     expect(r["connectors"] == 3 and r["flowing"] == 3, f"motion: 3 connectors flow ({r['flowing']}/{r['connectors']})")
-    expect(r["band"] == 1 and r["bandRunning"] == 1 and r["glowRunning"] == 1, "motion: forehead shine + glow run")
+    expect(r["band"] == 1, "motion: the forehead shine layer exists")
+    lit = page.evaluate("""() => new Promise((resolve) => {
+      const el = document.querySelector('.shine-band'); let max = 0; const t0 = performance.now();
+      const tick = () => { max = Math.max(max, Number(getComputedStyle(el).opacity));
+        if (performance.now() - t0 > 6500) return resolve(max); requestAnimationFrame(tick); };
+      tick(); })""")
+    expect(lit > 0.9, f"motion: the forehead shines within 6.5 s (peak {lit:.2f})")
     expect(r["patch"] == 1 and r["patchOpacity"] == 0, "motion: the blink patch exists and is invisible at rest")
     # Directions alternate between neighbouring rings: read the keyframe direction vars.
     dirs = page.evaluate("""() => Object.fromEntries([...document.querySelectorAll('[data-ring]')].map(
@@ -197,7 +202,7 @@ def motion_checks(browser, port: int) -> None:
     install(page, [], {})
     goto(page, port)
     r = page.evaluate(RUNNING)
-    expect(r["ringsRunning"] == 0 and r["flowing"] == 0 and r["bandRunning"] == 0 and r["glowRunning"] == 0,
+    expect(r["ringsRunning"] == 0 and r["flowing"] == 0 and r["bandRunning"] == 0,
            f"reduced motion: no dash, connector or shine animation runs ({r})")
     page.wait_for_timeout(7500)
     opened = page.evaluate("Number(getComputedStyle(document.querySelector('[data-blink]')).opacity)")

@@ -28,7 +28,7 @@ sys.modules["v3"] = v3
 spec.loader.exec_module(v3)
 
 BLINK_AT = [0, 40, 80, 110, 150, 200, 260, 330]
-SHINE_AT = [150, 450, 750, 1050, 1350, 1650]
+SHINE_AT = [150, 450, 700, 900, 1150, 1450]
 
 # Picture-fraction boxes (of the picture's own 1205x1306 pixels).
 EYES = (380 / 1205, 330 / 1306, 840 / 1205, 500 / 1306)
@@ -83,19 +83,23 @@ def main() -> int:
             frames.append(shot(page, EYES, 0.5))
         strip(frames, [f"{t} ms" for t in BLINK_AT], 4).save(out_dir / "blink-strip.png")
 
-        # Shine: pause the page's own sweep at several times.
-        page.evaluate("() => document.getAnimations().forEach((a) => { if (a.effect.target.matches && "
-                      "a.effect.target.matches('.shine-band, .shine-glow')) a.pause(); })")
+        # Shine: drive one sweep (same keyframes as lib/shine.ts) and pause it.
         frames = []
         for t in SHINE_AT:
-            page.evaluate("(t) => document.getAnimations().forEach((a) => { if (a.effect.target.matches && "
-                          "a.effect.target.matches('.shine-band, .shine-glow')) a.currentTime = t; })", t)
+            page.evaluate("""(t) => { const q = (s) => document.querySelector(s);
+              const run = (el, k) => { el.getAnimations().forEach((a) => a.cancel());
+                const a = el.animate(k, {duration: 1600, easing: 'ease-in-out', fill: 'both'});
+                a.pause(); a.currentTime = t; };
+              run(q('.shine-band'), [{transform: 'translateX(-100%)', opacity: 0, offset: 0},
+                {opacity: 1, offset: 0.18}, {opacity: 1, offset: 0.82},
+                {transform: 'translateX(260%)', opacity: 0, offset: 1}]);
+              run(q('.shine-glow'), [{opacity: 0}, {opacity: 0.6, offset: 0.45}, {opacity: 0}]); }""", t)
             page.wait_for_timeout(60)
             frames.append(shot(page, MARK, 3.0))
         strip(frames, [f"{t} ms" for t in SHINE_AT], 3).save(out_dir / "shine-strip.png")
 
-        page.evaluate("() => document.getAnimations().forEach((a) => { if (a.effect.target.matches && "
-                      "a.effect.target.matches('.shine-band, .shine-glow')) a.cancel(); })")
+        page.evaluate("() => ['.shine-band', '.shine-glow'].forEach((s) => "
+                      "document.querySelector(s).getAnimations().forEach((a) => a.cancel()))")
         shot(page, (0.2, 0.15, 0.8, 0.55), 0.6).save(out_dir / "face-1440.png")
         browser.close()
     for f in sorted(out_dir.glob("*.png")):

@@ -5,11 +5,12 @@
  * rings, the chest core with its "ORCHESTRATOR · state" pill, and the sub-agents
  * as round nodes on the lower ring, joined to the core by dashed connectors.
  *
- * Everything that must move later is its own element, not baked into the
+ * Everything that moves is its own element, not baked into the
  * picture: each ring, thick arc and connector is a separate SVG path carrying a
- * `data-*` name and a `stroke-dasharray`, so part 2 only animates
- * `stroke-dashoffset`. This file is static; the only motion is the existing
- * agent-state ring, which the global reduced-motion rule already stops.
+ * `data-*` name and a `stroke-dasharray`. The motion: dashes travel by
+ * `stroke-dashoffset` (CSS), the forehead shine and the blink are short Web
+ * Animations started by timers. All of it stops for reduced motion and while the
+ * tab is hidden.
  *
  * Live data, no mock: states, tools, tasks and reports come from `AgentsModel`
  * exactly as in v2. Every node is a real button (Tab / arrows), has an ARIA
@@ -22,7 +23,7 @@
  * (`--s`), from a 390px phone to a 1920px screen.
  */
 
-import { useMemo, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { useMemo, useRef, type CSSProperties, type KeyboardEvent } from "react";
 
 import {
   ORCHESTRATOR,
@@ -45,6 +46,7 @@ import {
   nodePosition,
 } from "@/lib/portrait";
 import { useBlink } from "@/lib/useBlink";
+import { useShine } from "@/lib/useShine";
 import { usePageVisible, useReducedMotion } from "@/lib/usePageVisible";
 import { StateRing } from "./agentVisual";
 import { Icon } from "./icons";
@@ -73,6 +75,9 @@ function ariaFor(view: AgentView, label: string): string {
  * Two thin dashed circles and four thick arcs, as in the mockup. Radii are
  * percentages of the stage; each arc is ONE dash on a circle (pathLength 100)
  * placed at its angle by `stroke-dashoffset`, so it keeps its length and gaps.
+ * The same property moves it (.ring-run in globals.css): measured in headless
+ * Chrome this repaints one stage-sized SVG and costs far less than rotating six
+ * large composited layers, which was tried first and cost ~100% of a core.
  */
 const THICK_ARCS = [
   { id: "outer-a", r: 49.5, len: 3.4, at: 218, width: 1.15 },
@@ -81,47 +86,31 @@ const THICK_ARCS = [
   { id: "inner-b", r: 43.5, len: 6.4, at: 338, width: 1.5 },
 ];
 
-/** CSS variables for .ring-run: how long a revolution takes and which way. */
-function ringMotion(id: string): CSSProperties & Record<string, string> {
+/** CSS variables for .ring-run: where it starts, how long a revolution takes, which way. */
+function ringMotion(id: string, start: number): CSSProperties & Record<string, string> {
   const seconds = RING_SECONDS[id] ?? 80;
   return {
+    "--o0": String(start),
     "--dir": seconds < 0 ? "-1" : "1",
-    "--spin": seconds < 0 ? "reverse" : "normal",
     "--dur": `${Math.abs(seconds)}s`,
   };
 }
 
-/**
- * One ring in its own layer. The layer is rotated by `transform` (see .ring-run
- * in globals.css): to the eye the dashes crawl along the circle, but the browser
- * only moves a composited layer and repaints nothing. The wrapper clips to the
- * stage square, so the rotating square can never widen the page.
- */
-function RingLayer({ id, children }: { id: string; children: ReactNode }) {
-  return (
-    <div className="absolute inset-0 overflow-hidden">
-      <svg
-        viewBox="0 0 100 100"
-        className="ring-run absolute inset-0 h-full w-full"
-        style={ringMotion(id)}
-        fill="none"
-        stroke="var(--portrait-accent)"
-        strokeLinecap="round"
-        aria-hidden
-        focusable="false"
-      >
-        {children}
-      </svg>
-    </div>
-  );
-}
-
 function Rings() {
   return (
-    <div className="pointer-events-none absolute inset-0" aria-hidden data-layer="rings">
-      <RingLayer id="thin-outer">
+    <svg
+      viewBox="0 0 100 100"
+      className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
+      aria-hidden
+      focusable="false"
+    >
+      <g data-layer="rings" fill="none" stroke="var(--portrait-accent)" strokeLinecap="round">
+        {/* Thin rings: 100 even dashes round the circle, so the loop has no seam.
+            Below md they stay still (class ring-thin) to spare a small phone. */}
         <circle
           data-ring="thin-outer"
+          className="ring-run ring-thin"
+          style={ringMotion("thin-outer", 0)}
           cx="50"
           cy="50"
           r="49.5"
@@ -130,10 +119,10 @@ function Rings() {
           strokeOpacity="0.5"
           strokeDasharray="0.62 0.38"
         />
-      </RingLayer>
-      <RingLayer id="thin-inner">
         <circle
           data-ring="thin-inner"
+          className="ring-run ring-thin"
+          style={ringMotion("thin-inner", 0)}
           cx="50"
           cy="50"
           r="43.5"
@@ -142,24 +131,25 @@ function Rings() {
           strokeOpacity="0.42"
           strokeDasharray="0.62 0.38"
         />
-      </RingLayer>
-      {THICK_ARCS.map((a) => (
-        <RingLayer key={a.id} id={`arc-${a.id}`}>
+        {THICK_ARCS.map((a) => (
           <circle
+            key={a.id}
             data-ring={`arc-${a.id}`}
+            className="ring-run"
+            // Placed by dash offset, not a rotate transform: a rotated element's
+            // bounding box is the rotated square (wider than the stage).
+            style={ringMotion(`arc-${a.id}`, -(a.at / 3.6))}
             cx="50"
             cy="50"
             r={a.r}
             pathLength={100}
             strokeWidth={a.width}
             strokeDasharray={`${a.len} ${100 - a.len}`}
-            // Placed by dash offset, not a rotate transform on the circle: the
-            // layer's own rotation is what moves it.
             strokeDashoffset={-(a.at / 3.6)}
           />
-        </RingLayer>
-      ))}
-    </div>
+        ))}
+      </g>
+    </svg>
   );
 }
 
@@ -177,13 +167,16 @@ function Rings() {
  * layers and repaints nothing. (The first version animated inside a
  * picture-sized SVG with a blur filter and cost ~70% of a core.)
  */
-function ForeheadShine() {
+function ForeheadShine({ active }: { active: boolean }) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  useShine(rootRef, active);
   const pct = (v: number, of: number) => `${(v / of) * 100}%`;
   const clip = TRIANGLE.map(
     ([x, y]) => `${(((x - MARK_BOX.x) / MARK_BOX.width) * 100).toFixed(2)}% ${(((y - MARK_BOX.y) / MARK_BOX.height) * 100).toFixed(2)}%`,
   ).join(", ");
   return (
     <div
+      ref={rootRef}
       data-shine=""
       aria-hidden
       className="absolute"
@@ -494,7 +487,7 @@ export function Portrait({
                 opacity: 0,
               }}
             />
-            <ForeheadShine />
+            <ForeheadShine active={visible && !reduced} />
           </div>
 
           <Connectors subs={subs} />
