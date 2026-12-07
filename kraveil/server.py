@@ -73,6 +73,74 @@ def _unauthorized(detail: str = "Invalid or missing token"):
     return HTTPException(status_code=401, detail=detail)
 
 
+MAX_SPEAK_CHARS = 20_000   # the engine trims to voice.max_reply_chars
+LEVEL_STEP_BYTES = 2400    # 50 ms of PCM16 mono 24 kHz
+
+
+def _synthesize(text: str) -> Optional[bytes]:
+    """`voice.synthesize` (engine). Any problem is silence, never an error; the
+    reply text is not logged."""
+    try:
+        from . import voice
+
+        return voice.synthesize(text)
+    except Exception as exc:
+        audit.record("web.speak_failed", error=type(exc).__name__)
+        return None
+
+
+def _levels(chunk: bytes) -> list[float]:
+    """Loudness (0..1) per 50 ms, same gain as the page's `lib/lips.ts`."""
+    samples = memoryview(chunk[: len(chunk) // 2 * 2]).cast("h")
+    step = LEVEL_STEP_BYTES // 2
+    levels = []
+    for at in range(0, len(samples), step):
+        part = samples[at : at + step]
+        rms = (sum(s * s for s in part) / len(part)) ** 0.5
+        levels.append(round(min(1.0, rms / 32768 * 4), 2))
+    return levels
+
+
+class _TapQueue:
+    """The Live audio queue, reporting each chunk as the speaker takes it."""
+
+    def __init__(self, inner: Any, report: Callable[[list], None]) -> None:
+        self._inner, self._report = inner, report
+
+    async def get(self) -> Any:
+        chunk = await self._inner.get()
+        if chunk:
+            self._report(_levels(chunk))
+        return chunk
+
+    def get_nowait(self) -> Any:   # barge-in drains through here
+        return self._inner.get_nowait()
+
+
+class _LevelSink:
+    """A Live audio sink that also tells the page how loud it is, so the
+    portrait's lips can follow audio the browser never hears."""
+
+    def __init__(self, inner: Any, report: Callable[[list], None]) -> None:
+        self._inner, self._report = inner, report
+
+    async def play(self, audio_queue: Any, stop: Any) -> None:
+        await self._inner.play(_TapQueue(audio_queue, self._report), stop)
+
+    def interrupt(self) -> None:
+        self._inner.interrupt()
+        self._report([])
+
+
+def _laptop_sink(session: Any) -> Any:
+    from . import live
+
+    return _LevelSink(
+        live.SoundDeviceSink(),
+        lambda levels: session.emit("voice_level", levels=levels),
+    )
+
+
 def create_app(token: str | None = None) -> Any:
     """Build the FastAPI application.
 
@@ -80,7 +148,7 @@ def create_app(token: str | None = None) -> Any:
     machine without the web extras installed.
     """
     from fastapi import Depends, FastAPI, Request, WebSocket, WebSocketDisconnect
-    from fastapi.responses import FileResponse, JSONResponse
+    from fastapi.responses import FileResponse, JSONResponse, Response
     from fastapi.staticfiles import StaticFiles
 
     expected = token or webauth.issue_token()
@@ -718,6 +786,21 @@ def create_app(token: str | None = None) -> Any:
             fut.add_done_callback(lambda f: f.exception())      # never an unretrieved error
             return _test_result(False, "timeout", entry["label"])
 
+    @app.post("/api/speak", dependencies=auth)
+    async def api_speak(request: Request) -> Any:
+        """A typed reply as WAV. 204 means "text only", whatever the reason."""
+        try:
+            body = await request.json()
+        except Exception:
+            body = None
+        text = body.get("text") if isinstance(body, dict) else None
+        if not isinstance(text, str) or not text.strip() or len(text) > MAX_SPEAK_CHARS:
+            return JSONResponse({"detail": "Expected {text}"}, status_code=400)
+        audio = await asyncio.to_thread(_synthesize, text)
+        if not audio:
+            return Response(status_code=204)
+        return Response(audio, media_type="audio/wav", headers={"Cache-Control": "no-store"})
+
     @app.get("/api/settings", dependencies=auth)
     def api_settings() -> dict[str, Any]:
         return {"settings": _redacted_settings()}
@@ -1233,7 +1316,8 @@ def create_app(token: str | None = None) -> Any:
                         reader.start()
                     else:
                         live = LiveSession(
-                            observer=voice_observer, confirmer=voice_confirmer, **extra,
+                            observer=voice_observer, confirmer=voice_confirmer,
+                            sink=_laptop_sink(session), **extra,
                         )
                     voice_box["session"] = live
                     voice_box["info"] = {
