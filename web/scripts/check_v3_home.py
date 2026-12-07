@@ -24,12 +24,16 @@ from __future__ import annotations
 import functools
 import http.server
 import importlib.util
+import io
 import json
+import math
 import os
 import pathlib
+import struct
 import sys
 import threading
 import time
+import wave
 
 from playwright.sync_api import sync_playwright
 
@@ -258,6 +262,75 @@ def motion_checks(browser, port: int) -> None:
     ctx.close()
 
 
+def wav(seconds: float = 4.0, rate: int = 24000) -> bytes:
+    """Syllable-like bursts with pauses, so the mouth has something to follow."""
+    samples = []
+    for i in range(int(seconds * rate)):
+        t = i / rate
+        loud = max(0.0, math.sin(t * math.pi * 3.1)) * (0.15 + 0.25 * abs(math.sin(t * 2.3)))
+        samples.append(int(32767 * loud * math.sin(2 * math.pi * 220 * t)))
+    out = io.BytesIO()
+    with wave.open(out, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(struct.pack(f"<{len(samples)}h", *samples))
+    return out.getvalue()
+
+
+WATCH_MOUTH = """(ms) => new Promise((resolve) => {
+  const el = document.querySelector('[data-mouth]'); const seen = new Set(); const t0 = performance.now();
+  const tick = () => { seen.add(Number(el.dataset.frame));
+    if (performance.now() - t0 > ms) return resolve([...seen].sort()); requestAnimationFrame(tick); };
+  tick(); })"""
+
+
+def speech_checks(browser, port: int, shots) -> None:
+    """A typed reply is played, the lips follow it, Stop silences it."""
+    print("speech")
+    audio = wav(30.0 if shots else 4.0)  # screenshots are slow
+    for motion in ("no-preference", "reduce"):
+        ctx = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion=motion)
+        page = ctx.new_page()
+        install(page, [], {})
+        asked: list = []
+
+        def speak(route):
+            asked.append(route.request.post_data_json)
+            route.fulfill(body=audio, content_type="audio/wav")
+
+        page.route("**/api/speak", speak)  # registered last, so it wins over **/api/**
+        goto(page, port)
+        expect(page.evaluate("document.querySelector('[data-mouth]').dataset.frame") == "0",
+               f"{motion}: the mouth rests closed")
+        page.locator("[data-composer]").fill("how full is the disk?")
+        page.keyboard.press("Enter")
+        page.wait_for_timeout(300)
+        stop = page.get_by_role("button", name="Stop", exact=True)
+        expect(asked == [{"text": "You are using 42 GB."}], f"{motion}: the reply text is spoken ({asked})")
+        expect(stop.count() == 1, f"{motion}: Stop is offered while speaking")
+        frames = page.evaluate(WATCH_MOUTH, 1500)
+        if motion == "reduce":
+            expect(frames == [0], f"reduce: the lips never move ({frames})")
+        else:
+            expect(0 in frames and len(frames) >= 3, f"the lips follow the level ({frames})")
+            if shots:
+                box = page.locator("[data-mouth]").bounding_box()
+                clip = {"x": box["x"] - 20, "y": box["y"] - 15, "width": box["width"] + 40, "height": box["height"] + 30}
+                got: set = set()
+                for _ in range(60):
+                    f = page.evaluate("document.querySelector('[data-mouth]').dataset.frame")
+                    if f not in got:
+                        got.add(f)
+                        page.screenshot(path=str(shots / f"mouth-live-{f}.png"), clip=clip)
+                    page.wait_for_timeout(35)
+                page.screenshot(path=str(shots / "speaking-home.png"))
+        stop.click()
+        page.wait_for_timeout(200)
+        expect(stop.count() == 0 and page.evaluate(WATCH_MOUTH, 500) == [0], f"{motion}: Stop silences and closes")
+        ctx.close()
+
+
 def main() -> int:
     shots = pathlib.Path(sys.argv[sys.argv.index("--shots") + 1]) if "--shots" in sys.argv else None
     if shots:
@@ -358,6 +431,7 @@ def main() -> int:
             ctx.close()
 
         motion_checks(browser, port)
+        speech_checks(browser, port, shots)
 
         # Theme: default light, toggle to dark persists across a reload.
         ctx = browser.new_context(viewport={"width": 1440, "height": 900})
