@@ -29,6 +29,7 @@ import {
   type SpendRow,
 } from "@/lib/models";
 import { api } from "@/lib/session";
+import { Screen } from "./Shell";
 import { Button, Chip, Empty, Panel } from "./ui";
 
 const EMPTY: ModelsState = {
@@ -55,6 +56,9 @@ export function ModelsView() {
   const s = state ?? EMPTY;
 
   return (
+    // `Screen` is the pane's one scroll container: without it the lower panels
+    // (spend) were clipped by the pane and unreachable.
+    <Screen>
     <div className="flex flex-col gap-4" data-models="">
       {error && (
         <p className="text-[length:var(--text-sm)]" style={{ color: "var(--critical)" }} role="alert">
@@ -94,6 +98,7 @@ export function ModelsView() {
       </Panel>
       <SpendPanel />
     </div>
+    </Screen>
   );
 }
 

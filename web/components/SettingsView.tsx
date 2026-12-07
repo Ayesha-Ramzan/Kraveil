@@ -360,6 +360,8 @@ export function SettingsView({
     return (
       <Screen>
         <Empty>Could not read settings: {error}</Empty>
+        {/* Browser-local, so it works even when the server's settings do not. */}
+        <ThemePanel />
       </Screen>
     );
   }

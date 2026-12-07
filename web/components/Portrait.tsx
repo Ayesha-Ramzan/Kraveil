@@ -89,7 +89,10 @@ function Rings() {
             pathLength={100}
             strokeWidth={a.width}
             strokeDasharray={`${a.len} ${100 - a.len}`}
-            transform={`rotate(${a.at} 50 50)`}
+            // Placed by dash offset, not a rotate transform: a rotated element's
+            // bounding box is the rotated square (wider than the stage), and
+            // part 2 animates this very property to slide the arc round the ring.
+            strokeDashoffset={-(a.at / 3.6)}
           />
         ))}
       </g>
@@ -164,20 +167,25 @@ function Connectors({ subs }: { subs: AgentView[] }) {
 
 function WaitingBadge({ name, onReview }: { name: string; onReview: () => void }) {
   return (
+    // A 40px hit area around a 24px badge: the badge is small by design, the
+    // thing to tap is not.
     <button
       type="button"
       aria-label={`Review the confirmation ${name} is waiting on`}
       onClick={onReview}
-      className="absolute -right-1.5 -top-1.5 flex h-7 w-7 items-center justify-center rounded-full text-[length:var(--text-sm)] font-bold"
-      style={{
-        background: "var(--portrait-waiting)",
-        color: "var(--ink-on-coral)",
-        animation: "halo 1.6s ease-in-out infinite",
-        minWidth: 0,
-        minHeight: 0,
-      }}
+      className="absolute -right-4 -top-4 flex h-10 w-10 items-center justify-center"
     >
-      !
+      <span
+        aria-hidden
+        className="flex h-6 w-6 items-center justify-center rounded-full text-[length:var(--text-sm)] font-bold"
+        style={{
+          background: "var(--portrait-waiting)",
+          color: "var(--ink-on-coral)",
+          animation: "halo 1.6s ease-in-out infinite",
+        }}
+      >
+        !
+      </span>
     </button>
   );
 }
@@ -362,27 +370,30 @@ export function Portrait({
           </div>
 
           <div
-            className="absolute -translate-x-1/2"
-            style={{ left: "50%", top: "86.5%" }}
+            className="absolute -translate-x-1/2 -translate-y-1/2"
+            style={{ left: "50%", top: "88%" }}
           >
             <div className="relative">
+              {/* The button is a 40px-tall hit area; the slim red pill is its content. */}
               <button
                 type="button"
                 data-agent-node={ORCHESTRATOR}
                 aria-label={ariaFor(core, "Orchestrator")}
                 onClick={() => onOpenAgent(ORCHESTRATOR)}
-                className="whitespace-nowrap rounded-full px-[1em] py-[0.38em] font-bold"
-                style={{
-                  background: "var(--gradient-accent)",
-                  color: "#ffffff",
-                  fontSize: "clamp(0.62rem, calc(var(--s) * 0.028), 0.82rem)",
-                  letterSpacing: "0.05em",
-                  boxShadow: "0 0 0 1px rgb(255 255 255 / 0.5), 0 4px 16px rgb(var(--laser-rgb) / 0.4)",
-                  minWidth: 0,
-                  minHeight: 0,
-                }}
+                className="flex min-h-10 items-center justify-center whitespace-nowrap px-1"
               >
-                {corePill(core.state, core.tool)}
+                <span
+                  className="rounded-full px-[1em] py-[0.38em] font-bold"
+                  style={{
+                    background: "var(--gradient-accent)",
+                    color: "#ffffff",
+                    fontSize: "clamp(0.62rem, calc(var(--s) * 0.028), 0.82rem)",
+                    letterSpacing: "0.05em",
+                    boxShadow: "0 0 0 1px rgb(255 255 255 / 0.5), 0 4px 16px rgb(var(--laser-rgb) / 0.4)",
+                  }}
+                >
+                  {corePill(core.state, core.tool)}
+                </span>
               </button>
               {core.state === "waiting" && <WaitingBadge name="Kraveil" onReview={onReview} />}
             </div>

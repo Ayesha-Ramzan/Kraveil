@@ -60,7 +60,7 @@ export function Home({
         // transcript needs the room.
         "xl:overflow-hidden " +
         (slots.hasTurns
-          ? "xl:grid-cols-[minmax(15rem,18rem)_minmax(0,1fr)_minmax(24rem,32rem)]"
+          ? "xl:grid-cols-[minmax(17rem,20rem)_minmax(0,1fr)_minmax(24rem,30rem)]"
           : "xl:grid-cols-[minmax(15rem,21rem)_minmax(0,1fr)_minmax(16rem,21rem)]")
       }
     >

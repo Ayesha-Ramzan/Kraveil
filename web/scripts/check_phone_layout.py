@@ -30,7 +30,7 @@ ROUTES = (
     "schedule", "phones", "proposals", "brain", "activity", "settings", "agent/system-ops",
     "agent/orchestrator",
 )
-MODULES_BUILT = 13  # every dock button opens something
+MODULES_BUILT = 14  # every dock button opens something
 MIN_TARGET = 40
 
 PROBE = """
