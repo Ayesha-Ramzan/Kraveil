@@ -2368,6 +2368,17 @@ def _answer_limits(answer: Any) -> tuple[int | None, float | None] | None:
     return None
 
 
+def answer_approves(answer: Any) -> bool:
+    """Whether a confirmer's answer is an approval. The one rule: ``enforce``
+    and the parallel-round confirmer (agent.py) must never disagree on it.
+
+    A str answer counts only if it is exactly "always"; any other string is
+    not an approval. An AlwaysAllow with bad limits is not one either."""
+    return _answer_limits(answer) is not None or (
+        not isinstance(answer, (str, AlwaysAllow)) and bool(answer)
+    )
+
+
 def grant_signature(ctx: CallContext) -> str:
     blob = json.dumps({"tool": ctx.tool, "scope": list(ctx.scope), "origin": ctx.origin},
                       sort_keys=True, separators=(",", ":"))
@@ -2675,9 +2686,7 @@ def enforce(
         # is not an approval. An AlwaysAllow with bad limits is not one either.
         limits = _answer_limits(answer)
         always = limits is not None
-        approved = always or (
-            not isinstance(answer, (str, AlwaysAllow)) and bool(answer)
-        )
+        approved = answer_approves(answer)
     except Exception as exc:
         audit.record("safety.confirm_error", action=action_desc, error=str(exc))
         approved = always = False

@@ -150,6 +150,82 @@ def test_the_same_target_twice_in_one_round_is_asked_once():
     assert cards == ["read 'k'"] and "secret:k" not in RAN
 
 
+def test_the_denial_is_visible_to_a_waiting_worker_the_moment_the_card_is_answered(monkeypatch):
+    """The race behind the flaky test above, made deterministic (#13).
+
+    The owner's "no" used to reach the shared denial memory only at the end of
+    enforce(), after the confirmer had returned and after the audit write. A
+    worker waiting on the card lock got in during that gap, found no denial and
+    asked the same card again. Slowing the audit write of the answer widens the
+    gap to 0.4 s; the denial must already be recorded when the lock is released.
+    """
+    cards = []
+    real_record = audit.record
+
+    def slow_record(event, **fields):
+        if event == "safety.confirm_result":
+            time.sleep(0.4)
+        return real_record(event, **fields)
+
+    monkeypatch.setattr(audit, "record", slow_record)
+
+    def no(a, d, g):
+        cards.append(a)
+        return False
+
+    agent, _ = _agent_with([calls(("zz_secretish", {"path": "k"}), ("zz_secretish", {"path": "k"})),
+                            say("done")], confirmer=no)
+    agent.ask("read twice")
+    assert cards == ["read 'k'"] and "secret:k" not in RAN
+
+
+def test_an_approved_card_is_not_remembered_as_a_denial_by_the_parallel_lock():
+    cards = []
+
+    def yes(a, d, g):
+        cards.append(a)
+        return True
+
+    agent, _ = _agent_with([calls(("zz_secretish", {"path": "k"}), ("zz_secretish", {"path": "j"})),
+                            say("done")], confirmer=yes)
+    memory = safety.TurnMemory()
+    agent._memory = memory
+    agent.ask("read two")
+    assert sorted(cards) == ["read 'j'", "read 'k'"]            # different targets: both asked
+    assert memory.targets == set()                              # an approval is never a denial
+
+
+def test_a_confirmer_that_raises_counts_as_a_denial_for_the_waiting_worker(monkeypatch):
+    cards = []
+    real_record = audit.record
+
+    def slow_record(event, **fields):
+        if event == "safety.confirm_error":
+            time.sleep(0.4)                       # widen the gap after the failure
+        return real_record(event, **fields)
+
+    monkeypatch.setattr(audit, "record", slow_record)
+
+    def boom(a, d, g):
+        cards.append(a)
+        raise RuntimeError("socket dropped")
+
+    agent, _ = _agent_with([calls(("zz_secretish", {"path": "k"}), ("zz_secretish", {"path": "k"})),
+                            say("done")], confirmer=boom)
+    agent.ask("read twice")
+    assert cards == ["read 'k'"] and "secret:k" not in RAN
+
+
+@pytest.mark.parametrize("answer,expected", [
+    (True, True), (1, True), ("always", True), (safety.AlwaysAllow(cap=3), True),
+    (False, False), (None, False), (0, False), ("yes", False), ("", False), ("ALWAYS", False),
+    (safety.AlwaysAllow(cap=0), False),            # malformed limits are not an approval
+    (safety.AlwaysAllow(cap=True), False),
+])
+def test_answer_approves_is_the_one_rule(answer, expected):
+    assert safety.answer_approves(answer) is expected
+
+
 def test_unattended_parallel_rounds_still_refuse():
     agent, _ = _agent_with([calls(("zz_secretish", {"path": "k"}), ("zz_slow", {"name": "a"})),
                             say("done")])
