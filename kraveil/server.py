@@ -33,6 +33,7 @@ import collections
 import contextlib
 import ipaddress
 import json
+import re
 import threading
 from pathlib import Path
 from typing import Any, Callable, Optional
@@ -73,7 +74,7 @@ def _unauthorized(detail: str = "Invalid or missing token"):
     return HTTPException(status_code=401, detail=detail)
 
 
-MAX_SPEAK_CHARS = 20_000   # the engine trims to voice.max_reply_chars
+MAX_SPEAK_CHARS = 20_000   # cut to voice.max_reply_chars in _speech_parts
 LEVEL_STEP_BYTES = 2400    # 50 ms of PCM16 mono 24 kHz
 
 
@@ -87,6 +88,33 @@ def _synthesize(text: str) -> Optional[bytes]:
     except Exception as exc:
         audit.record("web.speak_failed", error=type(exc).__name__)
         return None
+
+
+SPEECH_PART_CHARS = 220   # later parts: fewer requests, each ready before it is due
+
+
+def _speech_parts(text: str) -> list[str]:
+    """What will be read, in pieces: the first sentence alone so speech starts
+    soon, the rest grouped. The engine's cap applies to the WHOLE reply here;
+    `synthesize` alone would apply it to each piece."""
+    try:
+        from . import voice
+
+        if not voice.VoiceConfig.from_settings().speak_replies:
+            return []
+        limit = max(1, voice.VoiceConfig.from_settings().max_reply_chars)
+        spoken = voice._shorten_for_speech(voice._plain_for_speech(text), limit)
+    except Exception as exc:
+        audit.record("web.speak_failed", error=type(exc).__name__)
+        return []
+    parts: list[str] = []
+    # `۔` is the Urdu full stop.
+    for sentence in filter(None, re.split(r"(?<=[.!?…۔])\s+", spoken)):
+        if len(parts) > 1 and len(parts[-1]) + len(sentence) < SPEECH_PART_CHARS:
+            parts[-1] += f" {sentence}"
+        else:
+            parts.append(sentence)
+    return parts
 
 
 def _levels(chunk: bytes) -> dict[str, list[float]]:
@@ -789,15 +817,28 @@ def create_app(token: str | None = None) -> Any:
             fut.add_done_callback(lambda f: f.exception())      # never an unretrieved error
             return _test_result(False, "timeout", entry["label"])
 
-    @app.post("/api/speak", dependencies=auth)
-    async def api_speak(request: Request) -> Any:
-        """A typed reply as WAV. 204 means "text only", whatever the reason."""
+    async def _speak_text(request: Any) -> Optional[str]:
         try:
             body = await request.json()
         except Exception:
-            body = None
+            return None
         text = body.get("text") if isinstance(body, dict) else None
         if not isinstance(text, str) or not text.strip() or len(text) > MAX_SPEAK_CHARS:
+            return None
+        return text
+
+    @app.post("/api/speak/parts", dependencies=auth)
+    async def api_speak_parts(request: Request) -> Any:
+        text = await _speak_text(request)
+        if text is None:
+            return JSONResponse({"detail": "Expected {text}"}, status_code=400)
+        return {"parts": _speech_parts(text)}
+
+    @app.post("/api/speak", dependencies=auth)
+    async def api_speak(request: Request) -> Any:
+        """One part as WAV. 204 means "text only", whatever the reason."""
+        text = await _speak_text(request)
+        if text is None:
             return JSONResponse({"detail": "Expected {text}"}, status_code=400)
         audio = await asyncio.to_thread(_synthesize, text)
         if not audio:

@@ -59,6 +59,40 @@ def test_bad_body(client, body):
     assert speak(client, body).status_code == 400
 
 
+def parts(client, text):
+    reply = client.post("/api/speak/parts", json={"text": text}, headers=AUTH)
+    assert reply.status_code == 200
+    return reply.json()["parts"]
+
+
+def settings(monkeypatch, **values):
+    config_ = voice.VoiceConfig(**values)
+    monkeypatch.setattr(voice.VoiceConfig, "from_settings", classmethod(lambda cls: config_))
+
+
+def test_first_sentence_alone_then_grouped_without_markup(client, monkeypatch):
+    settings(monkeypatch)
+    assert parts(client, "**Ji.** Disk theek hai. Kuch aur? ```rm -rf```") == [
+        "Ji.", "Disk theek hai. Kuch aur?"]
+    long = "word " * 40 + "end."
+    assert len(parts(client, f"One. {long} {long}")) == 3
+
+
+def test_the_cap_covers_the_whole_reply(client, monkeypatch):
+    settings(monkeypatch, max_reply_chars=60)
+    assert sum(map(len, parts(client, "This sentence is long enough. " * 20))) <= 61
+
+
+def test_speech_switched_off_means_no_parts(client, monkeypatch):
+    settings(monkeypatch, speak_replies=False)
+    assert parts(client, "Hello.") == []
+
+
+def test_parts_need_the_token_and_text(client):
+    assert client.post("/api/speak/parts", json={"text": "hi"}).status_code == 401
+    assert client.post("/api/speak/parts", json={}, headers=AUTH).status_code == 400
+
+
 def pcm(value, samples=1200):
     return struct.pack(f"<{samples}h", *([value] * samples))
 

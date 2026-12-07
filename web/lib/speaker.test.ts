@@ -76,16 +76,48 @@ function rig() {
   const lips = new Lips(() => 0);
   let speaking = false;
   const speaker = new Speaker({
+    fetchParts: async (text) => text.split("|"),
     fetchClip: (text) => new Promise((resolve) => waiting.set(text, resolve)),
     lips,
     onSpeaking: (value) => (speaking = value),
   });
+  const tick = () => new Promise((resolve) => setImmediate(resolve));
   const answer = async (text: string, value: Clip | null = clip(text)) => {
+    await tick(); // the parts list comes first
     waiting.get(text)?.(value);
-    await new Promise((resolve) => setImmediate(resolve));
+    await tick();
   };
-  return { log, speaker, lips, answer, ends, speaking: () => speaking };
+  const end = async (text: string) => {
+    ends.get(text)?.();
+    await tick();
+  };
+  return { log, speaker, lips, answer, end, waiting, speaking: () => speaking };
 }
+
+test("parts play in order, the next one fetched while this one plays", async () => {
+  const r = rig();
+  void r.speaker.speak("one|two|three");
+  await r.answer("one");
+  assert.ok(r.waiting.has("two") && !r.waiting.has("three"));
+  await r.answer("two");
+  assert.deepEqual(r.log, ["play one"]);
+  await r.end("one");
+  assert.deepEqual(r.log, ["play one", "play two"]);
+  await r.answer("three", null);
+  await r.end("two");
+  assert.equal(r.speaking(), false);
+  assert.deepEqual(r.log, ["play one", "play two"]);
+});
+
+test("Stop between parts ends the whole reading", async () => {
+  const r = rig();
+  void r.speaker.speak("one|two");
+  await r.answer("one");
+  r.speaker.stop();
+  await r.answer("two");
+  await r.end("one");
+  assert.deepEqual(r.log, ["play one", "stop one"]);
+});
 
 test("a new reply stops the previous one: never two voices", async () => {
   const r = rig();
@@ -114,7 +146,7 @@ test("speaking ends with the sound; no audio means text only", async () => {
   assert.equal(r.speaking(), true);
   await r.answer("a");
   assert.ok(r.lips.active);
-  r.ends.get("a")?.();
+  await r.end("a");
   assert.equal(r.speaking(), false);
   assert.ok(!r.lips.active);
   void r.speaker.speak("b");

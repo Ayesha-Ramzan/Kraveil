@@ -288,7 +288,10 @@ WATCH_MOUTH = """(ms) => new Promise((resolve) => {
 def speech_checks(browser, port: int, shots) -> None:
     """A typed reply is played, the lips follow it, Stop silences it."""
     print("speech")
-    audio = wav(30.0 if shots else 4.0)  # screenshots are slow
+    seconds = 30.0 if shots else 4.0  # screenshots are slow
+    audio = wav(seconds)
+    # What the one part says: about as much text as the clip is long.
+    said = "Mama, we are open now. You see both papers. " * int(seconds / 3)
     for motion in ("no-preference", "reduce"):
         ctx = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion=motion)
         page = ctx.new_page()
@@ -300,6 +303,8 @@ def speech_checks(browser, port: int, shots) -> None:
             route.fulfill(body=audio, content_type="audio/wav")
 
         page.route("**/api/speak", speak)  # registered last, so it wins over **/api/**
+        page.route("**/api/speak/parts", lambda route: route.fulfill(
+            json={"parts": [said]}))
         goto(page, port)
         expect(page.evaluate("document.querySelector('[data-mouth]').dataset.frame") == "0",
                f"{motion}: the mouth rests closed")
@@ -307,7 +312,7 @@ def speech_checks(browser, port: int, shots) -> None:
         page.keyboard.press("Enter")
         page.wait_for_timeout(300)
         stop = page.get_by_role("button", name="Stop", exact=True)
-        expect(asked == [{"text": "You are using 42 GB."}], f"{motion}: the reply text is spoken ({asked})")
+        expect(asked == [{"text": said}], f"{motion}: the part is spoken ({len(asked)} request)")
         expect(stop.count() == 1, f"{motion}: Stop is offered while speaking")
         frames = page.evaluate(WATCH_MOUTH, 1500)
         if motion == "reduce":

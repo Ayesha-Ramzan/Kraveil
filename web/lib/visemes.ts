@@ -107,7 +107,7 @@ export function shapesFor(heard: Heard, text = ""): number[] {
   const count = voiced.filter(Boolean).length;
   // The engine reads only the first part of a long reply: do not squeeze the
   // whole of it into the clip.
-  const said = spokenText(text).slice(0, Math.ceil((count * STEP_MS * CHARS_PER_SECOND * 1.4) / 1000));
+  const said = spokenText(text).replace(/ /g, "").slice(0, Math.ceil((count * STEP_MS * CHARS_PER_SECOND * 1.4) / 1000));
   const words = fromText(said, count);
   let at = 0;
   return heard.levels.map((level, i) => {

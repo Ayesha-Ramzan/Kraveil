@@ -63,7 +63,7 @@ import { DeviceAudio, deviceAudioUnsupported } from "./deviceAudio";
 import { lips } from "./lips";
 import { shapesFor, shapesFromText } from "./visemes";
 import { Speaker } from "./speaker";
-import { fetchClip, primeSpeech } from "./speechAudio";
+import { fetchClip, fetchParts, primeSpeech } from "./speechAudio";
 
 export type Connection =
   | "connecting"
@@ -198,7 +198,7 @@ export function useKraveil() {
     voiceModeRef.current = voiceMode;
   }, [voiceMode]);
   const speakerRef = useRef<Speaker | null>(null);
-  speakerRef.current ??= new Speaker({ fetchClip, lips, onSpeaking: setSpeaking });
+  speakerRef.current ??= new Speaker({ fetchParts, fetchClip, lips, onSpeaking: setSpeaking });
   const stopSpeech = useCallback(() => speakerRef.current?.stop(), []);
   // A voice session has its own voice (and an open microphone).
   useEffect(() => {
