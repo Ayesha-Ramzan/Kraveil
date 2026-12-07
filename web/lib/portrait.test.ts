@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { agentIcon, corePill, lastReporter, nodeAngles, nodePosition, nowLine } from "./portrait.ts";
+import { agentIcon, anyAgentBusy, corePill,lastReporter, nodeAngles, nodePosition, nowLine } from "./portrait.ts";
 import type { AgentView } from "./agents.ts";
 
 const view = (over: Partial<AgentView>): AgentView =>
@@ -42,6 +42,13 @@ test("last report is the most recent one, none when nobody reported", () => {
   const a = view({ name: "a", since: 5, report: { outcome: "done", summary: "x" } });
   const b = view({ name: "b", since: 9, report: { outcome: "failed", summary: "y" } });
   assert.equal(lastReporter([a, view({ name: "c", since: 99 }), b])?.name, "b");
+});
+
+test("dashes move only while an agent is thinking or working", () => {
+  assert.equal(anyAgentBusy(["idle", "idle"]), false);
+  assert.equal(anyAgentBusy(["idle", "waiting", "done", "failed", "declined"]), false);
+  assert.equal(anyAgentBusy(["idle", "thinking"]), true);
+  assert.equal(anyAgentBusy(["working", "idle"]), true);
 });
 
 test("NOW card and pill words", () => {

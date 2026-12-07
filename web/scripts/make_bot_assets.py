@@ -12,8 +12,8 @@ Two things are done to the owner's clean pictures:
    by one pixel so there is no white halo on the rings.
 
 The pictures are NOT pixel-aligned (the closed head sits left of the open one):
-they are exported unchanged in size and position, and the blink patch is aligned
-where it is used (part 2 of the v3 UI).
+only the open one ships whole. The closed one supplies the blink patch
+(`bot-blink.webp` + `web/lib/blinkPatch.ts`), aligned per eye, see below.
 
 Run from the repo root:  .venv/bin/python web/scripts/make_bot_assets.py
 Needs PIL + numpy (both are in the venv). `--debug DIR` also writes the pictures
@@ -68,21 +68,96 @@ def with_alpha(rgb: np.ndarray) -> Image.Image:
     return Image.fromarray(rgba, "RGBA")
 
 
+# --- the blink patch ------------------------------------------------------
+#
+# The open picture is the only base. Each closed eye is cut from the closed
+# picture with a feathered mask and moved by its OWN translation, because the two
+# pictures are not one rigid shift apart: the closed head sits left and slightly
+# smaller, so the left eye needs ~14 px and the right ~7 px (nose and mouth need
+# ~10, the temples ~21 and ~7). Brow matching is useless here (strokes slide
+# along themselves), so the offsets were chosen on the face: eye corners and the
+# left/right symmetry of the closed lids about the nose bridge, then checked as
+# composites at 100% and 300% (`--debug DIR` writes them). `t` is how far the
+# closed content moves: patch(p) = closed(p - t).
+EYES = (
+    {"name": "left", "centre": (479, 420), "t": (14, -9)},
+    {"name": "right", "centre": (727, 420), "t": (7, -9)},
+)
+HALF = (92, 56)   # half size of each eye's mask, picture pixels
+FEATHER = 16      # soft edge, picture pixels: the seam is on plain skin
+
+
+def soft_mask(shape: tuple[int, int], centre: tuple[int, int]) -> np.ndarray:
+    """A superellipse falling smoothly from 1 to 0 over FEATHER pixels (no hard corner)."""
+    h, w = shape
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    d = ((np.abs(xx - centre[0]) / HALF[0]) ** 4 + (np.abs(yy - centre[1]) / HALF[1]) ** 4) ** 0.25
+    m = np.clip((1.0 - d) / (FEATHER / min(HALF)), 0, 1)
+    return m * m * (3 - 2 * m)
+
+
+def blink_patch(open_rgb: np.ndarray, closed_rgb: np.ndarray):
+    """The closed eyes, aligned into the open picture's coordinates, as RGBA + their box."""
+    h, w = open_rgb.shape[:2]
+    rgb = np.zeros((h, w, 3), np.float32)
+    alpha = np.zeros((h, w), np.float32)
+    closed_img = Image.fromarray(closed_rgb)
+    for eye in EYES:
+        tx, ty = eye["t"]
+        moved = np.asarray(
+            closed_img.transform(closed_img.size, Image.AFFINE, (1, 0, -tx, 0, 1, -ty), resample=Image.BICUBIC)
+        ).astype(np.float32)
+        m = soft_mask((h, w), eye["centre"])
+        rgb = np.where((m > alpha)[..., None], moved, rgb)
+        alpha = np.maximum(alpha, m)
+    ys, xs = np.nonzero(alpha > 0)
+    x0, x1, y0, y1 = int(xs.min()), int(xs.max()) + 1, int(ys.min()), int(ys.max()) + 1
+    rgba = np.dstack([np.clip(rgb, 0, 255), alpha * 255]).astype(np.uint8)[y0:y1, x0:x1]
+    return Image.fromarray(rgba, "RGBA"), (x0, y0, x1 - x0, y1 - y0)
+
+
 def main() -> None:
     debug = Path(sys.argv[sys.argv.index("--debug") + 1]) if "--debug" in sys.argv else None
     OUT.mkdir(parents=True, exist_ok=True)
-    for src, name in (("bot-clean-eyes-open.png", "bot-open"), ("bot-clean-eyes-closed.png", "bot-closed")):
-        rgb = flatten_white(np.asarray(Image.open(SRC / src).convert("RGB")))
-        img = with_alpha(rgb)
-        dest = OUT / f"{name}.webp"
-        img.save(dest, quality=82, alpha_quality=90, method=6)
-        print(name, img.size, dest.stat().st_size // 1024, "KB",
-              "transparent %.0f%%" % (100 * (np.asarray(img)[..., 3] == 0).mean()))
-        if debug:
-            debug.mkdir(parents=True, exist_ok=True)
-            back = Image.new("RGBA", img.size, (200, 20, 30, 255))
-            back.alpha_composite(img)
-            back.convert("RGB").save(debug / f"{name}-on-red.png")
+    open_rgb = flatten_white(np.asarray(Image.open(SRC / "bot-clean-eyes-open.png").convert("RGB")))
+    closed_rgb = flatten_white(np.asarray(Image.open(SRC / "bot-clean-eyes-closed.png").convert("RGB")))
+
+    img = with_alpha(open_rgb)
+    dest = OUT / "bot-open.webp"
+    img.save(dest, quality=82, alpha_quality=90, method=6)
+    print("bot-open", img.size, dest.stat().st_size // 1024, "KB",
+          "transparent %.0f%%" % (100 * (np.asarray(img)[..., 3] == 0).mean()))
+    if debug:
+        debug.mkdir(parents=True, exist_ok=True)
+        back = Image.new("RGBA", img.size, (200, 20, 30, 255))
+        back.alpha_composite(img)
+        back.convert("RGB").save(debug / "bot-open-on-red.png")
+
+    patch, (px, py, pw, ph) = blink_patch(open_rgb, closed_rgb)
+    pdest = OUT / "bot-blink.webp"
+    patch.save(pdest, quality=90, alpha_quality=95, method=6)
+    print("bot-blink", patch.size, pdest.stat().st_size // 1024, "KB", f"at ({px},{py})")
+    # Position as constants: the picture's own pixels, so the component places the
+    # patch in percentages of the picture and it cannot drift at any size.
+    (ROOT / "web" / "lib" / "blinkPatch.ts").write_text(
+        "// GENERATED by web/scripts/make_bot_assets.py: do not edit.\n"
+        "// Where the blink patch sits, in the open picture's own pixels.\n"
+        f"export const PICTURE_PX = {{ width: {open_rgb.shape[1]}, height: {open_rgb.shape[0]} }} as const;\n"
+        f"export const BLINK_PATCH = {{ x: {px}, y: {py}, width: {pw}, height: {ph} }} as const;\n"
+    )
+    if debug:
+        base = Image.fromarray(open_rgb).convert("RGBA")
+        closed = base.copy()
+        closed.alpha_composite(patch, (px, py))
+        box = (380, 330, 840, 500)
+        for tag, im in (("open", base), ("closed", closed)):
+            c = im.crop(box).convert("RGB")
+            c.resize((c.width * 3, c.height * 3), Image.LANCZOS).save(debug / f"blink-{tag}-300.png")
+            c.save(debug / f"blink-{tag}-100.png")
+        # Difference: where the patch changes the picture (everything else is zero).
+        diff = np.abs(np.asarray(closed.convert("RGB")).astype(int) - open_rgb.astype(int)).sum(axis=2)
+        print("pixels changed outside the patch box:",
+              int((diff[:py] > 0).sum() + (diff[py + ph:] > 0).sum() + (diff[:, :px] > 0).sum() + (diff[:, px + pw:] > 0).sum()))
 
 
 if __name__ == "__main__":

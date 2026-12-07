@@ -74,6 +74,7 @@ def start_server() -> int:
 def install(page, sent: list, scenario: dict) -> None:
     def on_ws(ws):
         ws.send(json.dumps(HELLO))
+        scenario["ws"] = ws  # lets a check push frames later (agent_state)
 
         def on_message(raw):
             try:
@@ -118,6 +119,143 @@ def install(page, sent: list, scenario: dict) -> None:
 def goto(page, port: int, frag: str = "") -> None:
     page.goto(f"http://127.0.0.1:{port}/?token=x&r={time.time()}" + (f"#{frag}" if frag else ""))
     page.wait_for_timeout(900)
+
+
+RUNNING = """() => {
+  const names = (sel) => [...document.querySelectorAll(sel)];
+  const anims = document.getAnimations();
+  const running = (sel) => names(sel).filter((el) =>
+    anims.some((a) => a.effect && a.effect.target === el && a.playState === 'running')).length;
+  return {
+    rings: names('[data-ring]').length,
+    ringsRunning: running('.ring-run'),
+    connectors: names('[data-connector]').length,
+    flowing: running('.connector-flow'),
+    band: names('.shine-band').length,
+    bandRunning: running('.shine-band'),
+    patch: names('[data-blink]').length,
+    patchOpacity: Number(getComputedStyle(document.querySelector('[data-blink]')).opacity),
+    moving: !!document.querySelector('.portrait-stage[data-moving]'),
+    pausedAnims: anims.filter((a) => a.playState === 'paused').length,
+  };
+}"""
+
+
+def set_state(page, scenario: dict, agent: str, state: str) -> None:
+    scenario["ws"].send(json.dumps({"t": "agent_state", "agent": agent, "state": state,
+                                    "task": "tidy", "tool": "disk_usage", "since": time.time()}))
+    page.wait_for_timeout(300)
+
+
+OFFSETS = """() => [...document.querySelectorAll('.ring-run, .connector-flow')].map(
+  (el) => getComputedStyle(el).strokeDashoffset).join()"""
+
+
+def motion_checks(browser, port: int) -> None:
+    """The v3 motion: it exists, it runs, and it stops when it should."""
+    print("motion")
+    # 1. Idle: dashes are still, shine and blink run. Thinking/working: dashes move.
+    ctx = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="no-preference")
+    page = ctx.new_page()
+    scenario: dict = {}
+    install(page, [], scenario)
+    goto(page, port)
+    r = page.evaluate(RUNNING)
+    before = page.evaluate(OFFSETS)
+    page.wait_for_timeout(1200)
+    expect(r["rings"] == 6 and r["connectors"] == 3 and r["ringsRunning"] == 0 and r["flowing"] == 0
+           and page.evaluate(OFFSETS) == before, f"idle: rings and connectors are still ({r})")
+    for state in ("thinking", "working"):
+        set_state(page, scenario, "research", state)
+        r = page.evaluate(RUNNING)
+        a = page.evaluate(OFFSETS)
+        page.wait_for_timeout(600)
+        expect(r["ringsRunning"] == 6 and r["flowing"] == 3 and page.evaluate(OFFSETS) != a,
+               f"{state}: 6 rings/arcs and 3 connectors move ({r['ringsRunning']}, {r['flowing']})")
+    dur = page.evaluate("getComputedStyle(document.querySelector('[data-connector=research]'))"
+                        ".getPropertyValue('--dur').trim()")
+    expect(dur == "4.5s", f"working: that agent's connector flows faster ({dur})")
+    for state in ("waiting", "done"):
+        set_state(page, scenario, "research", state)
+        r = page.evaluate(RUNNING)
+        a = page.evaluate(OFFSETS)
+        page.wait_for_timeout(600)
+        expect(r["ringsRunning"] == 0 and r["flowing"] == 0 and page.evaluate(OFFSETS) == a,
+               f"{state}: dashes stop again")
+    expect(r["band"] == 1, "motion: the forehead shine layer exists")
+    lit = page.evaluate("""() => new Promise((resolve) => {
+      const el = document.querySelector('.shine-band'); let max = 0; const t0 = performance.now();
+      const tick = () => { max = Math.max(max, Number(getComputedStyle(el).opacity));
+        if (performance.now() - t0 > 6500) return resolve(max); requestAnimationFrame(tick); };
+      tick(); })""")
+    expect(lit > 0.9, f"motion: the forehead shines within 6.5 s (peak {lit:.2f})")
+    expect(r["patch"] == 1 and r["patchOpacity"] == 0, "motion: the blink patch exists and is invisible at rest")
+    # Directions alternate between neighbouring rings: read the keyframe direction vars.
+    dirs = page.evaluate("""() => Object.fromEntries([...document.querySelectorAll('[data-ring]')].map(
+      (el) => [el.dataset.ring, getComputedStyle(el).getPropertyValue('--dir').trim()]))""")
+    expect(dirs["thin-outer"] != dirs["arc-outer-a"] and dirs["thin-inner"] != dirs["arc-inner-a"]
+           and dirs["thin-outer"] != dirs["thin-inner"], f"motion: neighbouring rings alternate direction {dirs}")
+    # The arcs travel but never change length: dasharray is not animated.
+    arc = page.evaluate("""() => { const el = document.querySelector('[data-ring=arc-outer-a]');
+      return getComputedStyle(el).strokeDasharray; }""")
+    expect("3.4" in arc, f"motion: arcs keep their length ({arc})")
+    # The blink: wait for one (3-7 s gap + 330 ms) and see the patch opacity rise then fall.
+    seen = page.evaluate("""() => new Promise((resolve) => {
+      const el = document.querySelector('[data-blink]');
+      let max = 0, closedAt = null, done = false;
+      const t0 = performance.now();
+      const tick = () => {
+        const o = Number(getComputedStyle(el).opacity);
+        if (o > max) max = o;
+        if (o > 0.95 && closedAt === null) closedAt = performance.now() - t0;
+        if (performance.now() - t0 > 9500) return resolve({max, closedAt});
+        requestAnimationFrame(tick);
+      };
+      tick();
+    })""")
+    expect(seen["max"] > 0.95, f"motion: the eyes blink within 9.5 s (peak opacity {seen['max']:.2f})")
+    # Position: the patch box is inside the picture box, in the picture's own proportions.
+    geo = page.evaluate("""() => { const p = document.querySelector('[data-picture]').getBoundingClientRect();
+      const b = document.querySelector('[data-blink]').getBoundingClientRect();
+      return {px: (b.left - p.left) / p.width, py: (b.top - p.top) / p.height,
+              pw: b.width / p.width, ph: b.height / p.height}; }""")
+    expect(abs(geo["px"] - 388 / 1205) < 0.002 and abs(geo["py"] - 365 / 1306) < 0.002
+           and abs(geo["pw"] - 431 / 1205) < 0.002, f"motion: patch sits at its measured spot in the picture {geo}")
+    ctx.close()
+
+    # 2. Reduced motion: nothing animates, no blink, the picture is complete.
+    ctx = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
+    page = ctx.new_page()
+    scenario = {}
+    install(page, [], scenario)
+    goto(page, port)
+    set_state(page, scenario, "research", "working")
+    r = page.evaluate(RUNNING)
+    expect(r["ringsRunning"] == 0 and r["flowing"] == 0 and r["bandRunning"] == 0,
+           f"reduced motion: no dash, connector or shine animation runs ({r})")
+    page.wait_for_timeout(7500)
+    opened = page.evaluate("Number(getComputedStyle(document.querySelector('[data-blink]')).opacity)")
+    expect(opened == 0, f"reduced motion: no blink in 7.5 s (opacity {opened})")
+    expect(page.locator("img[src$='bot-open.webp']").count() == 1, "reduced motion: the picture is still there")
+    ctx.close()
+
+    # 3. A hidden page pauses everything it animates and stops the blink timer.
+    ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+    page = ctx.new_page()
+    scenario = {}
+    install(page, [], scenario)
+    goto(page, port)
+    set_state(page, scenario, "research", "working")
+    page.evaluate("""() => { Object.defineProperty(document, 'visibilityState', {value: 'hidden', configurable: true});
+      document.dispatchEvent(new Event('visibilitychange')); }""")
+    page.wait_for_timeout(300)
+    r = page.evaluate(RUNNING)
+    expect(not r["moving"] and r["ringsRunning"] == 0 and r["flowing"] == 0 and r["bandRunning"] == 0,
+           f"hidden: the stage pauses its animations ({r['pausedAnims']} paused)")
+    page.wait_for_timeout(7500)
+    expect(page.evaluate("Number(getComputedStyle(document.querySelector('[data-blink]')).opacity)") == 0,
+           "hidden: no blink while hidden")
+    ctx.close()
 
 
 def main() -> int:
@@ -218,6 +356,8 @@ def main() -> int:
             if shots:
                 page.screenshot(path=str(shots / f"{w}x{h}-confirm-over-pane.png"))
             ctx.close()
+
+        motion_checks(browser, port)
 
         # Theme: default light, toggle to dark persists across a reload.
         ctx = browser.new_context(viewport={"width": 1440, "height": 900})
