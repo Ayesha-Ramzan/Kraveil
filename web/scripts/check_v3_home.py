@@ -74,6 +74,7 @@ def start_server() -> int:
 def install(page, sent: list, scenario: dict) -> None:
     def on_ws(ws):
         ws.send(json.dumps(HELLO))
+        scenario["ws"] = ws  # lets a check push frames later (agent_state)
 
         def on_message(raw):
             try:
@@ -134,23 +135,53 @@ RUNNING = """() => {
     bandRunning: running('.shine-band'),
     patch: names('[data-blink]').length,
     patchOpacity: Number(getComputedStyle(document.querySelector('[data-blink]')).opacity),
-    paused: !!document.querySelector('.portrait-stage[data-paused]'),
+    moving: !!document.querySelector('.portrait-stage[data-moving]'),
     pausedAnims: anims.filter((a) => a.playState === 'paused').length,
   };
 }"""
 
 
+def set_state(page, scenario: dict, agent: str, state: str) -> None:
+    scenario["ws"].send(json.dumps({"t": "agent_state", "agent": agent, "state": state,
+                                    "task": "tidy", "tool": "disk_usage", "since": time.time()}))
+    page.wait_for_timeout(300)
+
+
+OFFSETS = """() => [...document.querySelectorAll('.ring-run, .connector-flow')].map(
+  (el) => getComputedStyle(el).strokeDashoffset).join()"""
+
+
 def motion_checks(browser, port: int) -> None:
     """The v3 motion: it exists, it runs, and it stops when it should."""
     print("motion")
-    # 1. Normal motion: every ring, connector, the shine run; the blink really fires.
+    # 1. Idle: dashes are still, shine and blink run. Thinking/working: dashes move.
     ctx = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="no-preference")
     page = ctx.new_page()
-    install(page, [], {})
+    scenario: dict = {}
+    install(page, [], scenario)
     goto(page, port)
     r = page.evaluate(RUNNING)
-    expect(r["rings"] == 6 and r["ringsRunning"] == 6, f"motion: 6 rings/arcs crawl ({r['ringsRunning']}/{r['rings']})")
-    expect(r["connectors"] == 3 and r["flowing"] == 3, f"motion: 3 connectors flow ({r['flowing']}/{r['connectors']})")
+    before = page.evaluate(OFFSETS)
+    page.wait_for_timeout(1200)
+    expect(r["rings"] == 6 and r["connectors"] == 3 and r["ringsRunning"] == 0 and r["flowing"] == 0
+           and page.evaluate(OFFSETS) == before, f"idle: rings and connectors are still ({r})")
+    for state in ("thinking", "working"):
+        set_state(page, scenario, "research", state)
+        r = page.evaluate(RUNNING)
+        a = page.evaluate(OFFSETS)
+        page.wait_for_timeout(600)
+        expect(r["ringsRunning"] == 6 and r["flowing"] == 3 and page.evaluate(OFFSETS) != a,
+               f"{state}: 6 rings/arcs and 3 connectors move ({r['ringsRunning']}, {r['flowing']})")
+    dur = page.evaluate("getComputedStyle(document.querySelector('[data-connector=research]'))"
+                        ".getPropertyValue('--dur').trim()")
+    expect(dur == "4.5s", f"working: that agent's connector flows faster ({dur})")
+    for state in ("waiting", "done"):
+        set_state(page, scenario, "research", state)
+        r = page.evaluate(RUNNING)
+        a = page.evaluate(OFFSETS)
+        page.wait_for_timeout(600)
+        expect(r["ringsRunning"] == 0 and r["flowing"] == 0 and page.evaluate(OFFSETS) == a,
+               f"{state}: dashes stop again")
     expect(r["band"] == 1, "motion: the forehead shine layer exists")
     lit = page.evaluate("""() => new Promise((resolve) => {
       const el = document.querySelector('.shine-band'); let max = 0; const t0 = performance.now();
@@ -168,10 +199,6 @@ def motion_checks(browser, port: int) -> None:
     arc = page.evaluate("""() => { const el = document.querySelector('[data-ring=arc-outer-a]');
       return getComputedStyle(el).strokeDasharray; }""")
     expect("3.4" in arc, f"motion: arcs keep their length ({arc})")
-    # A working agent flows faster than an idle one.
-    durs = page.evaluate("""() => [...document.querySelectorAll('[data-connector]')].map(
-      (el) => [el.dataset.state, getComputedStyle(el).getPropertyValue('--dur').trim()])""")
-    expect(all(d == "8s" for _, d in durs), f"motion: idle connectors are slow, 8 s ({durs})")
     # The blink: wait for one (3-7 s gap + 330 ms) and see the patch opacity rise then fall.
     seen = page.evaluate("""() => new Promise((resolve) => {
       const el = document.querySelector('[data-blink]');
@@ -199,8 +226,10 @@ def motion_checks(browser, port: int) -> None:
     # 2. Reduced motion: nothing animates, no blink, the picture is complete.
     ctx = browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
     page = ctx.new_page()
-    install(page, [], {})
+    scenario = {}
+    install(page, [], scenario)
     goto(page, port)
+    set_state(page, scenario, "research", "working")
     r = page.evaluate(RUNNING)
     expect(r["ringsRunning"] == 0 and r["flowing"] == 0 and r["bandRunning"] == 0,
            f"reduced motion: no dash, connector or shine animation runs ({r})")
@@ -213,13 +242,15 @@ def motion_checks(browser, port: int) -> None:
     # 3. A hidden page pauses everything it animates and stops the blink timer.
     ctx = browser.new_context(viewport={"width": 1440, "height": 900})
     page = ctx.new_page()
-    install(page, [], {})
+    scenario = {}
+    install(page, [], scenario)
     goto(page, port)
+    set_state(page, scenario, "research", "working")
     page.evaluate("""() => { Object.defineProperty(document, 'visibilityState', {value: 'hidden', configurable: true});
       document.dispatchEvent(new Event('visibilitychange')); }""")
     page.wait_for_timeout(300)
     r = page.evaluate(RUNNING)
-    expect(r["paused"] and r["ringsRunning"] == 0 and r["flowing"] == 0 and r["bandRunning"] == 0,
+    expect(not r["moving"] and r["ringsRunning"] == 0 and r["flowing"] == 0 and r["bandRunning"] == 0,
            f"hidden: the stage pauses its animations ({r['pausedAnims']} paused)")
     page.wait_for_timeout(7500)
     expect(page.evaluate("Number(getComputedStyle(document.querySelector('[data-blink]')).opacity)") == 0,

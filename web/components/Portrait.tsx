@@ -8,9 +8,10 @@
  * Everything that moves is its own element, not baked into the
  * picture: each ring, thick arc and connector is a separate SVG path carrying a
  * `data-*` name and a `stroke-dasharray`. The motion: dashes travel by
- * `stroke-dashoffset` (CSS), the forehead shine and the blink are short Web
- * Animations started by timers. All of it stops for reduced motion and while the
- * tab is hidden.
+ * `stroke-dashoffset` (CSS) only while an agent is thinking or working; the
+ * forehead shine and the blink are short Web Animations started by timers and
+ * run at idle too. All of it stops for reduced motion and while the tab is
+ * hidden.
  *
  * Live data, no mock: states, tools, tasks and reports come from `AgentsModel`
  * exactly as in v2. Every node is a real button (Tab / arrows), has an ARIA
@@ -41,6 +42,7 @@ import {
   MARK_BOX,
   TRIANGLE,
   agentIcon,
+  anyAgentBusy,
   connectorSeconds,
   corePill,
   nodePosition,
@@ -388,6 +390,8 @@ export function Portrait({
     voiceThinking && core0.state === "idle" ? { ...core0, state: "thinking" } : core0;
   const live = core.state !== "idle";
 
+  const busy = anyAgentBusy([core.state, ...subs.map((s) => s.state)]);
+
   // Ornamental motion runs only when it can be seen and was not declined.
   const visible = usePageVisible();
   const reduced = useReducedMotion();
@@ -423,9 +427,9 @@ export function Portrait({
         <div
           className="portrait-stage relative"
           style={stage}
-          // CSS pauses every ornamental animation under this attribute (a hidden
-          // tab renders nothing anyway; this also covers a covered window).
-          data-paused={visible ? undefined : ""}
+          // The dashes are paused unless this is set (globals.css). Paused, not
+          // removed, so they stop where they are instead of jumping back.
+          data-moving={busy && visible ? "" : undefined}
         >
           <Rings />
 

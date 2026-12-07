@@ -7,8 +7,9 @@ process Chrome started (renderer, GPU, browser) before and after N seconds.
 Reported as a percentage of ONE core, so "3.0" means three percent of a core.
 Run it on the old and the new build to see what the motion costs:
 
-    PYTHONPATH=. .venv/bin/python web/scripts/measure_cpu.py [seconds=30] [--hidden] [--reduced]
+    PYTHONPATH=. .venv/bin/python web/scripts/measure_cpu.py [seconds=30] [--hidden] [--reduced] [--working]
 
+--working  one sub-agent is working (the dashes move); default is all idle
 --css RULES inject CSS (ablation: switch parts off to see what each costs)
 --hidden   open a second tab on top so the home tab is hidden (nothing may run)
 --reduced  emulate prefers-reduced-motion: reduce
@@ -101,8 +102,11 @@ def main() -> int:
             reduced_motion="reduce" if reduced else "no-preference",
         )
         page = ctx.new_page()
-        v3.install(page, [], {})
+        scenario: dict = {}
+        v3.install(page, [], scenario)
         v3.goto(page, port)
+        if "--working" in sys.argv:
+            v3.set_state(page, scenario, "research", "working")
         # --css "<rules>": switch parts off to see what each costs, e.g.
         #   --css ".ring-run{animation:none!important}"
         if "--css" in sys.argv:
@@ -120,8 +124,9 @@ def main() -> int:
         t1, c1 = time.time(), cpu_ticks(pids)
         browser.close()
     pct = 100.0 * (c1 - c0) / TICKS / (t1 - t0)
-    mode = ("hidden tab" if hidden else "visible") + (", reduced motion" if reduced else "")
-    print(f"idle CPU on the home ({mode}), {seconds}s: {pct:.2f}% of one core ({len(pids)} processes)")
+    mode = ("working, " if "--working" in sys.argv else "idle, ")
+    mode += ("hidden tab" if hidden else "visible") + (", reduced motion" if reduced else "")
+    print(f"CPU on the home ({mode}), {seconds}s: {pct:.2f}% of one core ({len(pids)} processes)")
     return 0
 
 

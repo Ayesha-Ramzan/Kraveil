@@ -73,6 +73,15 @@ export const RING_SECONDS: Record<string, number> = {
   "arc-inner-b": 48,
 };
 
+/**
+ * The ring dashes and connector flow move only while this is true (owner
+ * decision on #26: continuous dash motion cost too much CPU at idle). Waiting on
+ * a confirmation and a finished outcome are not work.
+ */
+export function anyAgentBusy(states: readonly string[]): boolean {
+  return states.some((s) => s === "working" || s === "thinking");
+}
+
 /** One flow cycle of a connector, in seconds: a working agent flows faster. */
 export function connectorSeconds(state: string): number {
   switch (state) {

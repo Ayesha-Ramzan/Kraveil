@@ -455,11 +455,13 @@ textarea[data-composer]:focus-visible {
    (one SVG repaint per frame, measured cheaper than rotating layers). pathLength is
    100, so a full turn is exactly 100 units. --dur = one revolution, --dir = +1/-1. */
 @keyframes ring-run {
-  from { stroke-dashoffset: var(--o0, 0); }
-  to { stroke-dashoffset: calc(var(--o0, 0) - 100 * var(--dir, 1)); }
+  /* The `* 1px` is required: a unitless calc() is invalid here and the browser
+     drops it silently (the animation "runs" and nothing moves). */
+  from { stroke-dashoffset: calc(var(--o0, 0) * 1px); }
+  to { stroke-dashoffset: calc((var(--o0, 0) - 100 * var(--dir, 1)) * 1px); }
 }
 .ring-run {
-  animation: ring-run var(--dur, 80s) linear infinite;
+  animation: ring-run var(--dur, 80s) linear infinite paused;
 }
 /* Small screens: only the four arcs travel; the two thin rings stay still. */
 @media (max-width: 767px) {
@@ -469,10 +471,11 @@ textarea[data-composer]:focus-visible {
 /* Connectors: shift the dash pattern by exactly one period (--p) per cycle, from
    the core outward, so the loop has no seam. */
 @keyframes connector-flow {
-  to { stroke-dashoffset: calc(var(--p, 2.8) * -1); }
+  from { stroke-dashoffset: 0px; }
+  to { stroke-dashoffset: calc(var(--p, 2.8) * -1px); }
 }
 .connector-flow {
-  animation: connector-flow var(--dur, 8s) linear infinite;
+  animation: connector-flow var(--dur, 8s) linear infinite paused;
 }
 
 /* Forehead shine: both layers rest invisible. `useShine` runs a short Web
@@ -497,8 +500,8 @@ textarea[data-composer]:focus-visible {
   }
 }
 
-/* A hidden or covered stage pauses everything it animates. */
-.portrait-stage[data-paused] .ring-run,
-.portrait-stage[data-paused] .connector-flow {
-  animation-play-state: paused;
+/* Dashes travel only while an agent is working and the page is visible. */
+.portrait-stage[data-moving] .ring-run,
+.portrait-stage[data-moving] .connector-flow {
+  animation-play-state: running;
 }
