@@ -1059,7 +1059,10 @@ def test_local_voice_emits_answer_before_the_shortened_spoken_form():
 
     from kraveil import voice
 
-    source = inspect.getsource(voice.VoiceSession.run)
+    # `run` hands the microphone over from the wake listener and then calls
+    # `_run_session` (engine #20), which is where the reply is emitted.
+    source = inspect.getsource(voice.VoiceSession.run) + inspect.getsource(
+        voice.VoiceSession._run_session)
     answer_at = source.find('_emit("answer"')
     say_at = source.find("self.say(", answer_at)
     assert answer_at != -1, "the local pipeline no longer emits `answer`"

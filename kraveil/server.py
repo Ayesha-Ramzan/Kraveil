@@ -35,9 +35,9 @@ import ipaddress
 import json
 import threading
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
-from . import audit, config, discovery, events, phone, registry, runtime, safety, webauth
+from . import audit, config, discovery, events, phone, registry, runtime, safety, wake, webauth
 from .agent import Agent, make_agent
 from .agents import proposals, tasks
 from .agents.history import principal_thread_id
@@ -119,9 +119,21 @@ def create_app(token: str | None = None) -> Any:
             tasks.manager.fail_orphans()
         runtime.start()   # #247: runs left mid-step by a dead process end `failed`
         tasks.configure(_TaskHost(_app.state.sessions))
+        # Wake by sound (#21): the callback is always set (it only runs when a
+        # listener exists); the listener itself starts only if the owner left
+        # "listen for wake sounds" on AND a trigger is on. Never by default.
+        wake.set_callback(functools.partial(_on_wake, _app))
+        try:
+            _wake_apply()
+        except Exception as exc:
+            audit.record("web.wake_startup_failed", error=type(exc).__name__)
         try:
             yield
         finally:
+            # The microphone is released before anything else goes away.
+            wake.set_callback(None)
+            with contextlib.suppress(Exception):
+                wake.stop()
             proposals.in_server = False
             stop.set()
             # Tasks first: they are marked `failed: server stopped` and their
@@ -135,6 +147,8 @@ def create_app(token: str | None = None) -> Any:
 
     app = FastAPI(title="Kraveil", docs_url=None, redoc_url=None, lifespan=lifespan)
     app.state.token = expected
+    # Why the last wake sound did nothing visible (no browser attached), if so.
+    app.state.wake_note = ""
     app.state.sessions = events.SessionStore()
     # The address a phone should dial, set by `serve()`. Unset under tests and
     # behind the dev server, where the request's own Host is used instead.
@@ -594,6 +608,63 @@ def create_app(token: str | None = None) -> Any:
         out["key_entry"] = {"allowed": not reason, "reason": reason}
         return out
 
+    # -- wake by sound (#21) ----------------------------------------------------
+    #
+    #   GET  /api/wake                 {status, settings, can_control, note, mic}  (anyone with a token)
+    #   POST /api/wake {"action": "start"|"stop"}   owner's browser only; opens the LAPTOP microphone
+    # The triggers and sensitivity are ordinary settings (`voice.wake_triggers`)
+    # written through /api/settings; "listen" is `voice.wake_listen`.
+
+    def _owner_only(request: Request) -> str:
+        if _principal_of(request) == "browser":
+            return ""
+        return ("Only the owner's browser on this computer can start, stop or change the wake "
+                "listener (it opens the laptop microphone), not a paired phone.")
+
+    @app.get("/api/wake", dependencies=auth)
+    def api_wake_get(request: Request) -> dict[str, Any]:
+        return _wake_view(app, not _owner_only(request))
+
+    @app.post("/api/wake", dependencies=auth)
+    async def api_wake_post(request: Request) -> Any:
+        blocked = _owner_only(request)
+        if blocked:
+            audit.record("web.wake_refused")
+            return JSONResponse({"detail": blocked}, status_code=403)
+        try:
+            body = await request.json()
+        except Exception:
+            body = None
+        action = body.get("action") if isinstance(body, dict) else None
+        if action not in ("start", "stop"):
+            return JSONResponse({"detail": "action must be start or stop"}, status_code=400)
+        loop = asyncio.get_running_loop()
+        if action == "start":
+            cfg = wake.triggers_config()
+            if not any(cfg[t] for t in wake.TRIGGERS):
+                return JSONResponse(
+                    {"detail": "Turn on Double Clap or Finger Snap first."}, status_code=409)
+        config.update_settings(
+            lambda cur: _deep_merge(cur, {"voice": {"wake_listen": action == "start"}}))
+        audit.record("web.wake_control", action=action)
+        try:
+            await loop.run_in_executor(None, _wake_apply)
+        except Exception as exc:
+            audit.record("web.wake_failed", error=type(exc).__name__)
+            return JSONResponse({"detail": "The wake listener could not be changed."},
+                                status_code=500)
+        view = _wake_view(app, True)
+        if action == "start" and not view["status"]["running"]:
+            # Do not leave "listen" persisted as on when nothing is listening.
+            config.update_settings(
+                lambda cur: _deep_merge(cur, {"voice": {"wake_listen": False}}))
+            view["settings"]["listen"] = False
+            # wake.py says why in plain words (e.g. "microphone busy").
+            return JSONResponse(
+                {"detail": view["status"]["message"] or "The wake listener did not start."},
+                status_code=409)
+        return view
+
     #   POST /api/setup/key            {"provider", "key"}  -> {"ok", "saved", "shadowed"}
     #   POST /api/setup/test-provider  {"provider"}         -> {"ok", "category", "message"}
     # The key travels once, in the request body, into config.set_api_key. It is
@@ -667,8 +738,24 @@ def create_app(token: str | None = None) -> Any:
                     {"detail": "The confirmation policy is changed with /api/safety/policy"},
                     status_code=400,
                 )
+        # The wake listener opens the laptop microphone, so its settings are the
+        # owner's browser only: otherwise a paired phone could switch the
+        # microphone on through the generic settings route.
+        voice_patch = patch.get("voice")
+        touches_wake = isinstance(voice_patch, dict) and (
+            "wake_triggers" in voice_patch or "wake_listen" in voice_patch)
+        if touches_wake and _owner_only(request):
+            audit.record("web.wake_refused")
+            return JSONResponse({"detail": _owner_only(request)}, status_code=403)
         config.update_settings(lambda current: _deep_merge(current, patch))
         audit.record("web.settings_updated", keys=sorted(patch.keys()))
+        if touches_wake:
+            # New triggers or sensitivity: restart a running listener, or stop it
+            # when both triggers are off. Off the event loop (stop() joins).
+            try:
+                await asyncio.get_running_loop().run_in_executor(None, _wake_apply)
+            except Exception as exc:
+                audit.record("web.wake_failed", error=type(exc).__name__)
         if "agents" in patch:
             # The daily review job follows agents.daily_review / _time.
             with contextlib.suppress(Exception):
@@ -1193,6 +1280,73 @@ def create_app(token: str | None = None) -> Any:
         def stop_voice() -> bool:
             return _stop_voice(voice_box)
 
+        def begin_voice(msg: dict[str, Any], *, source: str = "button") -> bool:
+            """Start a voice session. The ONLY way one starts: the voice button
+            sends `voice_start` here, and a wake sound (#21) calls this too with
+            an empty request (no text, no mode, laptop audio), so `voice.mode`
+            decides and everything said afterwards goes through the normal
+            session, `safety.enforce()` and approval cards.
+
+            Returns whether a session was started. ``source="wake"`` is quiet
+            about a session that is already running: a second wake is simply
+            ignored, never an error frame at the owner.
+            """
+            from . import voice as voice_mod
+
+            # Check-and-claim under a lock: a wake thread and the socket loop
+            # must not both see "no session" and start two on one microphone.
+            with held.voice_lock:
+                if voice_box["thread"] is not None:
+                    if source != "wake":
+                        session.emit(
+                            "voice_state", phase="error",
+                            text="A voice session is already running.",
+                        )
+                    return False
+                # The browser asks for a preference, not a pipeline. Only
+                # the server knows what is actually installed and keyed, so
+                # it decides — and the `started` frame reports which one
+                # really ran. The client used to pick from a readiness
+                # snapshot and then assume it got what it asked for, which
+                # both disabled voice on live-only machines and left the UI
+                # labelling the session with a mode it might not be in.
+                use_device = msg.get("audio") == "device"
+                requested = str(msg.get("mode") or "")
+                if use_device and requested == "local":
+                    session.emit(
+                        "voice_state", phase="error",
+                        text="This device's mic and speaker need Live voice.",
+                    )
+                    return False
+                # Device audio is Live-only (`NetworkAudio` feeds a
+                # LiveSession). Asking for it forces `live`, so a missing
+                # key is a refusal, not a quiet fall back to the laptop mic.
+                mode, problem = voice_mod.resolve_mode(
+                    "live" if use_device else requested
+                )
+                if not mode:
+                    session.emit("voice_state", phase="error", text=problem)
+                    return False
+                audit.record(
+                    "web.voice_start", mode=mode,
+                    audio="device" if use_device else "laptop", source=source,
+                )
+                net = None
+                if use_device:
+                    from .live import NetworkAudio
+
+                    net = NetworkAudio()
+                    voice_box["net"] = net
+                worker = threading.Thread(
+                    target=voice_worker, args=(mode, net), daemon=True,
+                    name="kraveil-web-voice",
+                )
+                voice_box["thread"] = worker
+                worker.start()
+                return True
+
+        held.begin_voice = begin_voice
+
         try:
             while True:
                 message = await socket.receive()
@@ -1255,54 +1409,7 @@ def create_app(token: str | None = None) -> Any:
                     held.turn_task = asyncio.create_task(run_skill(turn_id, skill, args))
 
                 elif kind == "voice_start":
-                    from . import voice as voice_mod
-
-                    if voice_box["thread"] is not None:
-                        session.emit(
-                            "voice_state", phase="error",
-                            text="A voice session is already running.",
-                        )
-                        continue
-                    # The browser asks for a preference, not a pipeline. Only
-                    # the server knows what is actually installed and keyed, so
-                    # it decides — and the `started` frame reports which one
-                    # really ran. The client used to pick from a readiness
-                    # snapshot and then assume it got what it asked for, which
-                    # both disabled voice on live-only machines and left the UI
-                    # labelling the session with a mode it might not be in.
-                    use_device = msg.get("audio") == "device"
-                    requested = str(msg.get("mode") or "")
-                    if use_device and requested == "local":
-                        session.emit(
-                            "voice_state", phase="error",
-                            text="This device's mic and speaker need Live voice.",
-                        )
-                        continue
-                    # Device audio is Live-only (`NetworkAudio` feeds a
-                    # LiveSession). Asking for it forces `live`, so a missing
-                    # key is a refusal, not a quiet fall back to the laptop mic.
-                    mode, problem = voice_mod.resolve_mode(
-                        "live" if use_device else requested
-                    )
-                    if not mode:
-                        session.emit("voice_state", phase="error", text=problem)
-                        continue
-                    audit.record(
-                        "web.voice_start", mode=mode,
-                        audio="device" if use_device else "laptop",
-                    )
-                    net = None
-                    if use_device:
-                        from .live import NetworkAudio
-
-                        net = NetworkAudio()
-                        voice_box["net"] = net
-                    worker = threading.Thread(
-                        target=voice_worker, args=(mode, net), daemon=True,
-                        name="kraveil-web-voice",
-                    )
-                    voice_box["thread"] = worker
-                    worker.start()
+                    begin_voice(msg)
 
                 elif kind == "voice_stop":
                     audit.record("web.voice_stop")
@@ -1389,6 +1496,7 @@ def create_app(token: str | None = None) -> Any:
             await client.stop_tasks()
             if held.client is client:
                 held.client = None
+                held.begin_voice = None      # a wake must not start a session nobody can see
                 session.detach()
                 audio_out.discard()
                 held.schedule_expiry()
@@ -1758,6 +1866,10 @@ class _Held:
         self.voice_box: dict[str, Any] = {
             "session": None, "thread": None, "net": None, "info": None,
         }
+        # Set by the live socket (`begin_voice`), cleared when it detaches; the
+        # wake listener starts voice through this and nowhere else (#21).
+        self.begin_voice: "Callable[..., bool] | None" = None
+        self.voice_lock = threading.Lock()
         self.voice_turn = {"n": 0}
         self.audio_out = _AudioOut()
         self.turn_task: "asyncio.Task | None" = None
@@ -2339,6 +2451,57 @@ def _test_provider(provider_id: str) -> dict[str, Any]:
         return _test_result(False, category, label)
     audit.record("web.setup_test", provider=provider_id, ok=True, category="ok")
     return _test_result(True, "ok", label)
+
+
+def _wake_apply() -> None:
+    """Make the listener match the settings: running iff "listen" is on and at
+    least one trigger is. A running listener is restarted so new sensitivity or
+    triggers take effect (it reads its settings once, at start). Blocks while the
+    old one stops (up to a few seconds): call it off the event loop."""
+    cfg = wake.triggers_config()
+    wanted = bool(config.get("voice.wake_listen")) and any(cfg[t] for t in wake.TRIGGERS)
+    if wanted:
+        if wake.status()["running"]:
+            wake.stop()
+        wake.start()
+    elif wake.status()["running"]:
+        wake.stop()
+
+
+def _on_wake(app: Any, trigger: str) -> None:
+    """A wake sound was heard. Starts the voice listening flow for the owner's
+    attached browser session - through the same `begin_voice` the button uses -
+    and nothing else: no text, no command. No browser attached means nothing
+    visible happens; it is recorded and shown as a note, never retried.
+
+    Runs on the wake thread, which has already closed the microphone."""
+    holders = [h for h in app.state.sessions.items()
+               if h.principal == "browser" and h.client is not None
+               and getattr(h, "begin_voice", None) is not None]
+    if not holders:
+        app.state.wake_note = ("A wake sound was heard but no browser is open on Kraveil, "
+                               "so nothing started. Open Kraveil in the browser to use it.")
+        audit.record("web.wake_no_session", trigger=trigger)
+        return
+    held = holders[-1]
+    app.state.wake_note = ""
+    held.session.emit("voice_state", phase="info", text="Wake sound heard")
+    held.begin_voice({"audio": "laptop"}, source="wake")
+
+
+def _wake_view(app: Any, can_control: bool) -> dict[str, Any]:
+    cfg = wake.triggers_config()
+    return {
+        "status": wake.status(),
+        "settings": {
+            "double_clap": cfg["double_clap"], "finger_snap": cfg["finger_snap"],
+            "sensitivity": cfg["sensitivity"], "default_sensitivity": 0.5,
+            "listen": bool(config.get("voice.wake_listen")),
+        },
+        "can_control": can_control,
+        "note": getattr(app.state, "wake_note", ""),
+        "mic": "laptop",
+    }
 
 
 def _setup_checks() -> dict[str, Any]:
