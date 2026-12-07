@@ -14,7 +14,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
-from kraveil import llm, registry, safety  # noqa: E402,F401
+from kraveil import config, llm, registry, safety  # noqa: E402,F401
 from kraveil.safety import Danger  # noqa: E402,F401
 from conftest import _agent_with  # noqa: E402
 
@@ -371,3 +371,14 @@ def test_extract_json_handles_fenced_output():
 
 
 # ---------------------------------------------------------------------------
+
+
+def test_provider_is_a_plain_lookup_that_leaves_the_breaker_alone(monkeypatch, tmp_path):
+    """#19: status screens ask about one provider without touching failover."""
+    monkeypatch.setattr(config, "STATE_DIR", tmp_path)
+    facade = llm.LLM()
+    monkeypatch.setattr(facade, "_load_breaker", lambda: pytest.fail("read the breaker"))
+    assert facade.provider("gemini") is facade.gemini
+    assert facade.provider("nothing") is None
+    assert not (tmp_path / "llm-breaker.json").exists()
+    assert config.DEFAULT_SETTINGS["voice"]["wake_listen"] is False

@@ -1304,6 +1304,12 @@ class LLM:
     def _named(self) -> dict[str, Any]:
         return {p.name: p for p in [*self._all(), *self._extras()]}
 
+    def provider(self, name: str) -> Any | None:
+        """The one provider called ``name``, or None. A plain lookup: no
+        failover and no breaker read or write, so a status screen can ask about
+        a provider without affecting which one answers next."""
+        return self._named().get(name)
+
     def known_providers(self) -> set[str]:
         return set(self._named())
 
