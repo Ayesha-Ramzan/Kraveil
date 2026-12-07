@@ -117,6 +117,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
         # Wake by sound (#15): two quick claps and/or one finger snap start the
         # voice listening flow. Everything is off until the owner turns it on and
         # starts the listener; values are validated and clamped in wake.py.
+        # Whether the sound listener was left on (set by the web start/stop).
+        "wake_listen": False,
         "wake_triggers": {
             "double_clap": False,
             "finger_snap": False,
