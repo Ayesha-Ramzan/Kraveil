@@ -89,22 +89,25 @@ def _synthesize(text: str) -> Optional[bytes]:
         return None
 
 
-def _levels(chunk: bytes) -> list[float]:
-    """Loudness (0..1) per 50 ms, same gain as the page's `lib/lips.ts`."""
+def _levels(chunk: bytes) -> dict[str, list[float]]:
+    """Loudness and brightness per 50 ms, as `analyse` in the page's
+    `lib/visemes.ts` measures them."""
     samples = memoryview(chunk[: len(chunk) // 2 * 2]).cast("h")
     step = LEVEL_STEP_BYTES // 2
-    levels = []
+    levels, bright = [], []
     for at in range(0, len(samples), step):
         part = samples[at : at + step]
         rms = (sum(s * s for s in part) / len(part)) ** 0.5
+        change = sum(abs(b - a) for a, b in zip(part, part[1:])) / len(part)
         levels.append(round(min(1.0, rms / 32768 * 4), 2))
-    return levels
+        bright.append(round(change / rms, 2) if rms else 0.0)
+    return {"levels": levels, "bright": bright}
 
 
 class _TapQueue:
     """The Live audio queue, reporting each chunk as the speaker takes it."""
 
-    def __init__(self, inner: Any, report: Callable[[list], None]) -> None:
+    def __init__(self, inner: Any, report: Callable[[dict], None]) -> None:
         self._inner, self._report = inner, report
 
     async def get(self) -> Any:
@@ -121,7 +124,7 @@ class _LevelSink:
     """A Live audio sink that also tells the page how loud it is, so the
     portrait's lips can follow audio the browser never hears."""
 
-    def __init__(self, inner: Any, report: Callable[[list], None]) -> None:
+    def __init__(self, inner: Any, report: Callable[[dict], None]) -> None:
         self._inner, self._report = inner, report
 
     async def play(self, audio_queue: Any, stop: Any) -> None:
@@ -129,7 +132,7 @@ class _LevelSink:
 
     def interrupt(self) -> None:
         self._inner.interrupt()
-        self._report([])
+        self._report(_levels(b""))
 
 
 def _laptop_sink(session: Any) -> Any:
@@ -137,7 +140,7 @@ def _laptop_sink(session: Any) -> Any:
 
     return _LevelSink(
         live.SoundDeviceSink(),
-        lambda levels: session.emit("voice_level", levels=levels),
+        lambda heard: session.emit("voice_level", **heard),
     )
 
 

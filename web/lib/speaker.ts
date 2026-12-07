@@ -1,7 +1,8 @@
 // The one voice for typed replies. Starting anything stops what came before,
 // so there are never two, and a slow answer to an old request is thrown away.
 
-import { envelope, type Lips } from "./lips.ts";
+import type { Lips } from "./lips.ts";
+import { analyse, shapesFor } from "./visemes.ts";
 
 export interface Clip {
   samples: Float32Array;
@@ -50,7 +51,7 @@ export class Speaker {
         this.deps.lips.clear();
         this.set(false);
       });
-      this.deps.lips.schedule(envelope(clip.samples, clip.rate));
+      this.deps.lips.schedule(shapesFor(analyse(clip.samples, clip.rate), text));
     } catch {
       // No voice is not an error worth showing: the text is already on screen.
       if (mine === this.generation) this.set(false);

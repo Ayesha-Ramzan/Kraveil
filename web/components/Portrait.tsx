@@ -511,6 +511,7 @@ export function Portrait({
                 backgroundImage: "url(/kraveil/bot-mouth.webp)",
                 backgroundSize: `${MOUTH_PATCH.frames * 100}% 100%`,
                 opacity: 0,
+                transition: "opacity 70ms linear",
               }}
             />
             <ForeheadShine active={visible && !reduced} />

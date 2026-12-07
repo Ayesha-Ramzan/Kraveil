@@ -168,8 +168,8 @@ Consumes engine #159: `{t:"task"}` frames, `GET /api/tasks[?id=]` (+`report`), `
 ## Spoken replies and lips (#34, engine #33 `voice.synthesize`)
 - `POST /api/speak {text}` (token) -> WAV, or 204 for "text only" (None, missing function, any error). The reply text is never logged.
 - Only a question typed **in this page** is read, live: never a replay, panel run, other window or while a voice session is on. One `lib/speaker.ts` `Speaker` (generation counter): new request, Stop, Clear, voice start and socket close all stop it. Stop shows while speaking and the draft is empty; typing brings Send back. The `AudioContext` is primed inside the ask gesture (`lib/speechAudio.ts`).
-- Lips: every source writes `lib/lips.ts` (50 ms level timeline), `useLips` draws it. Sources: typed reply (decoded WAV), device Live playback (`deviceAudio.ts`), laptop Live (`voice_level {levels}` from `server._LevelSink`, not replayed). The **local** voice pipeline plays through mpv with no level, so it moves in a synthetic rhythm while `speaking`.
-- `bot-mouth.webp` (4 openings warped from the open picture) + `lib/mouthPatch.ts`, from `make_bot_assets.py`. Reduced motion or hidden tab: closed.
+- Lips: `lib/visemes.ts` picks one shape per 50 ms (closed, small, mid, wide, round, teeth), `lib/lips.ts` holds the timeline, `useLips` draws it. Typed reply: audio level + reply text (vowels, closed on m/b/p) spread over the sounding windows only. Live (device: `deviceAudio.ts`; laptop: `voice_level {levels,bright}` from `server._LevelSink`, not replayed): level + brightness, no text. **Local** pipeline (mpv, no audio access): text at speaking pace.
+- `bot-mouth.webp` (shapes cut from `kb/design/v3/lipsync/speak-c.gif`, aligned on nose/eyes, tone-matched) + `lib/mouthPatch.ts`, from `make_bot_assets.py`. Reduced motion or hidden tab: closed. The GIF is ~2.5x smaller than the portrait: patches are softer than the picture around them.
 - Not covered: the clap/snap listener is not suppressed while the **browser** speaks (only engine TTS is).
 
 ## v3 UI part 2: motion (#26)

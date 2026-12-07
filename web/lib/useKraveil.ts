@@ -61,6 +61,7 @@ import {
 } from "./audioChoice";
 import { DeviceAudio, deviceAudioUnsupported } from "./deviceAudio";
 import { lips } from "./lips";
+import { shapesFor, shapesFromText } from "./visemes";
 import { Speaker } from "./speaker";
 import { fetchClip, primeSpeech } from "./speechAudio";
 
@@ -336,7 +337,7 @@ export function useKraveil() {
 
         case "voice_level":
           // The laptop's own speaker is playing; the server tells us how loud.
-          if (frame.levels.length) lips.schedule(frame.levels);
+          if (frame.levels.length) lips.schedule(shapesFor(frame));
           else lips.clear();
           break;
 
@@ -716,10 +717,14 @@ export function useKraveil() {
             });
           };
 
-          // The local pipeline plays through mpv, which reports no level.
-          if (frame.phase === "speaking" && voiceModeRef.current === "local") lips.talk(true);
-          else if (["listening", "thinking", "heard", "error"].includes(frame.phase)) lips.talk(false);
-          else if (frame.phase === "stopped") lips.clear();
+          // The local pipeline plays through mpv, which reports no level: its
+          // lips follow the words at speaking pace. Live audio is measured.
+          if (voiceModeRef.current === "local" && frame.phase === "speaking") {
+            lips.schedule(shapesFromText(frame.text));
+          } else if (voiceModeRef.current === "local" && ["listening", "error"].includes(frame.phase)) {
+            lips.clear();
+          }
+          if (frame.phase === "stopped") lips.clear();
 
           switch (frame.phase) {
             case "started":

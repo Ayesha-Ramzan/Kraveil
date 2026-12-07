@@ -1,32 +1,60 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { Lips, STEP_MS, envelope, mouthFrame } from "./lips.ts";
+import { Lips } from "./lips.ts";
 import { Speaker, type Clip } from "./speaker.ts";
+import { SHAPE, STEP_MS, analyse, ease, shapesFor, shapesFromText, spokenText } from "./visemes.ts";
 
-test("envelope follows loudness and silence closes the mouth", () => {
+const loud = (n: number) => ({ levels: Array<number>(n).fill(0.9), bright: Array<number>(n).fill(0.3) });
+
+test("silence closes the mouth, whatever the text says", () => {
   const rate = 1000;
   const samples = new Float32Array(100);
   samples.fill(0.5, 0, 50);
-  assert.deepEqual(envelope(samples, rate), [1, 0]);
-  assert.equal(mouthFrame(0, 4), 0);
-  assert.equal(mouthFrame(Number.NaN, 4), 0);
-  assert.equal(mouthFrame(1, 4), 4);
-  assert.equal(mouthFrame(0.1, 4), 1);
+  assert.deepEqual(analyse(samples, rate).levels, [1, 0]);
+  const heard = { levels: [0.9, 0, 0.9], bright: [0.3, 0, 0.3] };
+  assert.deepEqual(shapesFor(heard, "aa"), [SHAPE.wide, SHAPE.closed, SHAPE.wide]);
+});
+
+test("the words choose the shapes, in order, and m/b/p close the lips", () => {
+  assert.deepEqual(shapesFor(loud(3), "o a e"), [SHAPE.round, SHAPE.wide, SHAPE.teeth]);
+  const mama = shapesFor(loud(4), "mama");
+  assert.deepEqual(mama, [SHAPE.closed, SHAPE.wide, SHAPE.closed, SHAPE.wide]);
+  // Quiet syllables do not drop the jaw.
+  assert.deepEqual(shapesFor({ levels: [0.1], bright: [0.3] }, "a"), [SHAPE.small]);
+});
+
+test("without text the sound chooses: hiss, dark, loud, soft", () => {
+  const heard = { levels: [0.4, 0.4, 0.9, 0.4, 0.1], bright: [1, 0.05, 0.3, 0.3, 0.3] };
+  assert.deepEqual(shapesFor(heard), [SHAPE.teeth, SHAPE.round, SHAPE.wide, SHAPE.mid, SHAPE.small]);
+});
+
+test("unspoken markup and the tail of a long reply are not mouthed", () => {
+  assert.equal(spokenText("See [docs](http://x.y) ```rm -rf``` **Now**"), "see docs now");
+  assert.ok(shapesFor(loud(20), "o".repeat(20) + "a".repeat(500)).includes(SHAPE.round));
+  const words = shapesFromText("hum ab");
+  assert.equal(words.at(-1), SHAPE.closed);
+  assert.deepEqual(shapesFromText(""), []);
+});
+
+test("closed to wide passes through half open", () => {
+  assert.equal(ease(SHAPE.closed, SHAPE.wide), SHAPE.mid);
+  assert.equal(ease(SHAPE.mid, SHAPE.wide), SHAPE.wide);
+  assert.equal(ease(SHAPE.wide, SHAPE.closed), SHAPE.closed);
 });
 
 test("lips read the timeline and rest when it ends or is cleared", () => {
   let now = 0;
   const lips = new Lips(() => now);
-  lips.schedule([0.5, 0.9], 100);
-  assert.equal(lips.level(), 0);
+  lips.schedule([1, 3], 100);
+  assert.equal(lips.shape(), 0);
   assert.ok(lips.active);
   now = 100 + STEP_MS;
-  assert.equal(lips.level(), 0.9);
+  assert.equal(lips.shape(), 3);
   now = 100 + 2 * STEP_MS;
-  assert.equal(lips.level(), 0);
+  assert.equal(lips.shape(), 0);
   assert.ok(!lips.active);
-  lips.talk(true);
+  lips.schedule([2]);
   assert.ok(lips.active);
   lips.clear();
   assert.ok(!lips.active);

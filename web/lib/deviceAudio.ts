@@ -9,7 +9,8 @@
  * stop button, a closed socket, a hidden page and a server `stopped` frame.
  */
 
-import { envelope, lips } from "./lips";
+import { lips } from "./lips";
+import { analyse, shapesFor } from "./visemes";
 import { Chunker, Pcm16Reader, RECEIVE_RATE, Resampler, floatToPcm16 } from "./pcm";
 import { PlaybackQueue, type PlaybackContext, type PlaybackSource } from "./playback";
 
@@ -124,7 +125,7 @@ function contextAdapter(ctx: AudioContext): PlaybackContext {
       return {
         start: (when) => {
           node.start(when);
-          lips.schedule(envelope(samples, rate), performance.now() + (when - ctx.currentTime) * 1000);
+          lips.schedule(shapesFor(analyse(samples, rate)), performance.now() + (when - ctx.currentTime) * 1000);
         },
         stop: () => {
           lips.clear();

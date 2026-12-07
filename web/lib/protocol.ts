@@ -47,7 +47,7 @@ export type ServerFrame =
   | { t: "proposal"; proposal: unknown }
   | { t: "error"; id?: string; message: string }
   | { t: "reset_ok" }
-  | { t: "voice_level"; levels: number[] }
+  | { t: "voice_level"; levels: number[]; bright: number[] }
   | {
       t: "voice_state";
       phase: string;

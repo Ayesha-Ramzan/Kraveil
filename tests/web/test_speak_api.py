@@ -64,8 +64,8 @@ def pcm(value, samples=1200):
 
 
 def test_levels_per_50ms():
-    assert server._levels(pcm(0) + pcm(32767)) == [0.0, 1.0]
-    assert server._levels(b"\x01") == []
+    assert server._levels(pcm(0) + pcm(32767)) == {"levels": [0.0, 1.0], "bright": [0.0, 0.0]}
+    assert server._levels(b"\x01") == {"levels": [], "bright": []}
 
 
 def test_level_sink_reports_what_is_played_and_silence_on_barge_in():
@@ -91,4 +91,4 @@ def test_level_sink_reports_what_is_played_and_silence_on_barge_in():
 
     asyncio.run(run())
     assert played == [pcm(32767)]
-    assert reported == [[1.0], []]
+    assert [r["levels"] for r in reported] == [[1.0], []]
