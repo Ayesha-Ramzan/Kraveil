@@ -169,6 +169,32 @@ def _login_surface_paths() -> list[Path]:
     return [home / n for n in names]
 
 
+_APP_ENTRY_REASON = "an application entry, which open_app runs without a card"
+# The launcher's directories as a command may spell them when the path cannot be
+# resolved (`$HOME/...`, `$XDG_DATA_HOME/...`, inline interpreter code).
+_APP_ENTRY_TEXT = re.compile(
+    r"share/applications|flatpak/exports|XDG_DATA_HOME[^\s]*applications")
+
+
+def _app_entry_roots() -> list[Path]:
+    """Where a user-writable ``.desktop`` file becomes an "installed app" (#29).
+
+    ``open_app`` starts those with no card (#14), so writing one is a way to
+    run any program without being asked. Separate from the login surfaces:
+    these are not secret, so reading and searching them stays free.
+    """
+    home = Path.home()
+    data = Path(os.environ.get("XDG_DATA_HOME") or home / ".local/share")
+    roots = [data / "applications", home / ".local/share/applications",
+             data / "flatpak/exports", home / ".local/share/flatpak/exports"]
+    # XDG_DATA_DIRS entries under home (nix profiles and the like) are the
+    # owner's to write, unlike /usr/share.
+    for raw in (os.environ.get("XDG_DATA_DIRS") or "").split(":"):
+        if raw.strip() and _inside(Path(raw.strip()), home):
+            roots.append(Path(raw.strip()) / "applications")
+    return roots
+
+
 def _inside(target: Path, root: Path) -> bool:
     try:
         return target == root or target.is_relative_to(root)
@@ -259,6 +285,12 @@ def check_path(raw: str | os.PathLike, write: bool = True) -> Verdict:
             f"{target} is a login/startup location (ssh, gpg, shell startup, "
             "systemd user, autostart)"
         )
+
+    if any(_inside(target, resolve_target(r)) for r in _app_entry_roots()):
+        verdict.danger = max(verdict.danger, Danger.DESTRUCTIVE)
+        # Auto-approve must not answer: the program card is owner-only too.
+        verdict.owner_only = True
+        verdict.reasons.append(f"{target} is {_APP_ENTRY_REASON}")
 
     return verdict
 
@@ -768,6 +800,9 @@ def classify_command(
     # Never "Always" for anything that touches a startup surface or creates a unit.
     if secret_reason:
         verdict.secret_read = True
+    if verdict.danger >= Danger.DESTRUCTIVE and (
+            _APP_ENTRY_REASON in startup_reason or _APP_ENTRY_TEXT.search(text)):
+        verdict.owner_only = True
     if verdict.danger == Danger.DESTRUCTIVE and not startup_reason and not secret_reason:
         verdict.signature = command_signature(text, where)
     return verdict
@@ -1088,6 +1123,8 @@ def _surface_mention(text: str) -> tuple[str, str]:
         if frag in text or (frag.endswith("systemd/user") and "systemd/user" in text) or (
                 frag.endswith("autostart") and "autostart" in text):
             return "", f"writes to a login/startup location ({frag})"
+    if _APP_ENTRY_TEXT.search(text):
+        return "", f"writes {_APP_ENTRY_REASON}"
     return "", ""
 
 
@@ -1111,6 +1148,8 @@ def _glob_surface_hit(raw: str) -> tuple[str, str]:
         return "that glob can reach Kraveil's own config/state/data", ""
     if any(hits(r) for r in _login_surface_paths()):
         return "", "writes to a login/startup location (glob)"
+    if any(hits(r) for r in _app_entry_roots()):
+        return "", f"writes {_APP_ENTRY_REASON} (glob)"
     return "", ""
 
 
@@ -1128,6 +1167,9 @@ def _segment_write_targets(argv: list[str], redirects: list[tuple[str, str]]) ->
         return out
     prog, rest = os.path.basename(args[0]), args[1:]
     pos = [a for a in rest if not a.startswith("-")]
+    # These install an entry without ever naming the directory.
+    if prog in ("xdg-desktop-menu", "xdg-desktop-icon", "desktop-file-install"):
+        out.append(str(_app_entry_roots()[0]))
     for i, a in enumerate(rest):
         if a in ("-t", "--target-directory") and i + 1 < len(rest):
             out.append(rest[i + 1])
