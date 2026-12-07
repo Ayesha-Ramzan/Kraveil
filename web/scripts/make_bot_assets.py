@@ -25,7 +25,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageFilter, ImageSequence
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "kb" / "design" / "v3"
@@ -116,6 +116,102 @@ def blink_patch(open_rgb: np.ndarray, closed_rgb: np.ndarray):
     return Image.fromarray(rgba, "RGBA"), (x0, y0, x1 - x0, y1 - y0)
 
 
+# --- the talking mouth ----------------------------------------------------
+#
+# Mouth shapes cut from the owner's speaking reference (kb/design/v3/lipsync),
+# only the mouth and a little of the jaw: the rest of the portrait never changes.
+# Each frame is aligned on the nose and eyes, then nudged so that its CLOSED
+# mouth sits on the portrait's closed mouth, and tone-matched with the same
+# closed frame so the patch edge does not show on the skin. Shipped as one strip;
+# "closed" is the base picture itself, so nothing is drawn for it.
+REFERENCE = SRC / "lipsync" / "speak-c.gif"
+SHAPES = (("small", 1), ("mid", 6), ("wide", 5), ("round", 4), ("teeth", 3))
+MOUTH_BOX = (524, 570, 156, 92)    # x, y, width, height in picture pixels
+MOUTH_CENTRE, MOUTH_MASK, MOUTH_FEATHER = (601, 611), (76, 40), 0.22  # feather: share of the radius
+FACE_BOX = (470, 385, 740, 560)    # nose and eyes: what a frame is aligned on
+LIP_BOX = (540, 582, 662, 628)
+
+
+def grab(gif: Image.Image, t: tuple, box: tuple) -> np.ndarray:
+    """`box` of the portrait as seen in a gif frame: gif = scale * portrait + offset."""
+    scale, ox, oy = t
+    x0, y0, x1, y1 = box
+    return np.asarray(gif.transform(
+        (x1 - x0, y1 - y0), Image.AFFINE,
+        (scale, 0, ox + scale * x0, 0, scale, oy + scale * y0), resample=Image.BICUBIC,
+    )).astype(np.float32)
+
+
+def mismatch(a: np.ndarray, b: np.ndarray) -> float:
+    d = a.mean(axis=2) - b.mean(axis=2)
+    return float(((d - d.mean()) ** 2).mean())
+
+
+def fit(gif: Image.Image, base: np.ndarray, box: tuple, start: tuple, steps: tuple) -> tuple:
+    """Coordinate descent on (scale, offset x, offset y), halving the steps."""
+    target = base[box[1]:box[3], box[0]:box[2]].astype(np.float32)
+    best, score = list(start), mismatch(grab(gif, start, box), target)
+    steps = list(steps)
+    for _ in range(7):
+        moved = True
+        while moved:
+            moved = False
+            for i, step in enumerate(steps):
+                for sign in (1, -1):
+                    trial = list(best)
+                    trial[i] += sign * step
+                    if i == 0:  # scale about the box centre, not the corner
+                        trial[1] -= sign * step * (box[0] + box[2]) / 2
+                        trial[2] -= sign * step * (box[1] + box[3]) / 2
+                    value = mismatch(grab(gif, tuple(trial), box), target)
+                    if value < score - 1e-6:
+                        best, score, moved = trial, value, True
+        steps = [v / 2 for v in steps]
+    return tuple(best)
+
+
+def reference_frames() -> list:
+    gif = Image.open(REFERENCE)
+    return [Image.fromarray(flatten_white(np.asarray(f.convert("RGB")))) for f in ImageSequence.Iterator(gif)]
+
+
+def mouth_strip(open_rgb: np.ndarray) -> Image.Image:
+    frames = reference_frames()
+    # Eyes are 222 px apart in the portrait, ~87 px in the reference.
+    guess = (0.392, 252 - 0.392 * 606, 128 - 0.392 * 420)
+    face = fit(frames[0], open_rgb, FACE_BOX, guess, (0.008, 3.0, 3.0))
+    lips = fit(frames[0], open_rgb, LIP_BOX, face, (0.0, 1.0, 1.0))
+    nudge = (lips[1] - face[1], lips[2] - face[2])
+
+    x, y, w, h = MOUTH_BOX
+    box = (x, y, x + w, y + h)
+    closed = grab(frames[0], lips, box)
+    tone = open_rgb[y:y + h, x:x + w].astype(np.float32) - closed
+    for axis in (0, 1, 0, 1):  # two box blurs per axis: only the broad tone is wanted
+        pad = [(11, 11) if a == axis else (0, 0) for a in range(3)]
+        total = np.cumsum(np.pad(tone, pad, mode="edge"), axis=axis, dtype=np.float64)
+        total = np.insert(total, 0, 0, axis=axis)
+        n = tone.shape[axis]
+        tone = ((total.take(range(23, 23 + n), axis=axis) - total.take(range(n), axis=axis)) / 23).astype(np.float32)
+
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    d = ((np.abs(xx + x - MOUTH_CENTRE[0]) / MOUTH_MASK[0]) ** 3
+         + (np.abs(yy + y - MOUTH_CENTRE[1]) / MOUTH_MASK[1]) ** 3) ** (1 / 3)
+    t = np.clip((1.0 - d) / MOUTH_FEATHER, 0, 1)
+    alpha = (t * t * (3 - 2 * t) * 255).astype(np.uint8)
+
+    strip = Image.new("RGBA", (w * len(SHAPES), h))
+    for i, (_, index) in enumerate(SHAPES):
+        t_face = fit(frames[index], open_rgb, FACE_BOX, face, (0.004, 1.5, 1.5))
+        placed = (t_face[0], t_face[1] + nudge[0], t_face[2] + nudge[1])
+        rgb = np.clip(grab(frames[index], placed, box) + tone, 0, 255).astype(np.uint8)
+        # The GIF is dithered: a 3 px median takes the speckle out, keeps edges.
+        patch = Image.fromarray(rgb).filter(ImageFilter.MedianFilter(3)).convert("RGBA")
+        patch.putalpha(Image.fromarray(alpha))
+        strip.paste(patch, (i * w, 0))
+    return strip
+
+
 def main() -> None:
     debug = Path(sys.argv[sys.argv.index("--debug") + 1]) if "--debug" in sys.argv else None
     OUT.mkdir(parents=True, exist_ok=True)
@@ -137,6 +233,28 @@ def main() -> None:
     pdest = OUT / "bot-blink.webp"
     patch.save(pdest, quality=90, alpha_quality=95, method=6)
     print("bot-blink", patch.size, pdest.stat().st_size // 1024, "KB", f"at ({px},{py})")
+    mdest = OUT / "bot-mouth.webp"
+    strip = mouth_strip(open_rgb)
+    strip.save(mdest, quality=92, alpha_quality=95, method=6)
+    print("bot-mouth", strip.size, mdest.stat().st_size // 1024, "KB")
+    mx, my, mw, mh = MOUTH_BOX
+    (ROOT / "web" / "lib" / "mouthPatch.ts").write_text(
+        "// GENERATED by web/scripts/make_bot_assets.py: do not edit.\n"
+        "// Where the talking mouth sits, in the open picture's own pixels.\n"
+        f"export const MOUTH_PATCH = {{ x: {mx}, y: {my}, width: {mw}, height: {mh}, frames: {len(SHAPES)} }} as const;\n"
+        "// Shape n of the strip (1-based); 0 is the closed mouth of the base picture.\n"
+        f"export const MOUTH_SHAPES = {[name for name, _ in SHAPES]} as const;\n"
+    )
+    if debug:
+        base = Image.fromarray(open_rgb).convert("RGBA")
+        row = Image.new("RGB", (180 * (len(SHAPES) + 1) * 3, 120 * 3))
+        for i in range(len(SHAPES) + 1):
+            face = base.copy()
+            if i:
+                face.alpha_composite(strip.crop(((i - 1) * mw, 0, i * mw, mh)), (mx, my))
+            c = face.crop((512, 555, 692, 675)).convert("RGB")
+            row.paste(c.resize((540, 360), Image.LANCZOS), (i * 540, 0))
+        row.save(debug / "mouth-frames.png")
     # Position as constants: the picture's own pixels, so the component places the
     # patch in percentages of the picture and it cannot drift at any size.
     (ROOT / "web" / "lib" / "blinkPatch.ts").write_text(

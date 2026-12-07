@@ -60,6 +60,10 @@ import {
   type AudioChoice,
 } from "./audioChoice";
 import { DeviceAudio, deviceAudioUnsupported } from "./deviceAudio";
+import { lips } from "./lips";
+import { shapesFor, shapesFromText } from "./visemes";
+import { Speaker } from "./speaker";
+import { fetchClip, fetchParts, primeSpeech } from "./speechAudio";
 
 export type Connection =
   | "connecting"
@@ -185,7 +189,23 @@ export function useKraveil() {
   const handleRef = useRef<((frame: ServerFrame) => void) | null>(null);
   const reopenMicRef = useRef<(() => void) | null>(null);
 
-  const isPanelTurn = (id: string | undefined) => Boolean(id?.startsWith("p"));
+  // Typed replies are read aloud. Only questions asked from this page, live:
+  // never a replayed answer, a panel run or another window's turn.
+  const [speaking, setSpeaking] = useState(false);
+  const askedRef = useRef(new Set<string>());
+  const voiceModeRef = useRef<"local" | "live">("local");
+  useEffect(() => {
+    voiceModeRef.current = voiceMode;
+  }, [voiceMode]);
+  const speakerRef = useRef<Speaker | null>(null);
+  speakerRef.current ??= new Speaker({ fetchParts, fetchClip, lips, onSpeaking: setSpeaking });
+  const stopSpeech = useCallback(() => speakerRef.current?.stop(), []);
+  // A voice session has its own voice (and an open microphone).
+  useEffect(() => {
+    if (voicePhase !== "off" && voicePhase !== "error") stopSpeech();
+  }, [voicePhase, stopSpeech]);
+
+  const isPanelTurn =(id: string | undefined) => Boolean(id?.startsWith("p"));
 
   /* -- view-model updates -------------------------------------------- */
 
@@ -315,6 +335,12 @@ export function useKraveil() {
           }
           break;
 
+        case "voice_level":
+          // The laptop's own speaker is playing; the server tells us how loud.
+          if (frame.levels.length) lips.schedule(shapesFor(frame));
+          else lips.clear();
+          break;
+
         case "audio_clear":
           deviceRef.current?.clear();
           break;
@@ -338,6 +364,7 @@ export function useKraveil() {
           voiceTurn.current = null;
           heardLines.current.clear();
           voiceSessionNo.current = 0;
+          askedRef.current.clear();
           for (const past of frame.frames) handleRef.current?.(past);
           seqRef.current = Math.max(seqRef.current, maxTurnSeq(frame.frames));
           setBusy(frame.busy);
@@ -464,6 +491,9 @@ export function useKraveil() {
 
         case "answer":
           patchTurn(frame.id, (message) => ({ ...message, text: frame.text }));
+          if (askedRef.current.has(frame.id) && !isVoiceLive(phaseRef.current)) {
+            void speakerRef.current?.speak(frame.text);
+          }
           break;
 
         case "turn_end":
@@ -687,6 +717,15 @@ export function useKraveil() {
             });
           };
 
+          // The local pipeline plays through mpv, which reports no level: its
+          // lips follow the words at speaking pace. Live audio is measured.
+          if (voiceModeRef.current === "local" && frame.phase === "speaking") {
+            lips.schedule(shapesFromText(frame.text));
+          } else if (voiceModeRef.current === "local" && ["listening", "error"].includes(frame.phase)) {
+            lips.clear();
+          }
+          if (frame.phase === "stopped") lips.clear();
+
           switch (frame.phase) {
             case "started":
               voiceSessionNo.current += 1;
@@ -907,6 +946,9 @@ export function useKraveil() {
       // not keep claiming it is listening. An in-flight spoken turn is settled
       // rather than left pending — it will never receive its closing frame.
       releaseDevice();
+      askedRef.current.clear();
+      stopSpeech();
+      lips.clear();
       setVoicePhase("off");
       setVoiceStopping(false);
       voiceTurn.current = null;
@@ -932,7 +974,7 @@ export function useKraveil() {
       // `onclose` always follows; reconnect is handled there so it is not
       // scheduled twice.
     };
-  }, [handle, releaseDevice]);
+  }, [handle, releaseDevice, stopSpeech]);
 
   // A hidden page loses its microphone on phones anyway, and an open mic under
   // a page nobody is looking at is the wrong default. End a device session
@@ -980,9 +1022,10 @@ export function useKraveil() {
       if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
       if (pingTimerRef.current) clearInterval(pingTimerRef.current);
       releaseDevice();
+      stopSpeech();
       socketRef.current?.close();
     };
-  }, [connect, releaseDevice]);
+  }, [connect, releaseDevice, stopSpeech]);
 
   /* -- actions -------------------------------------------------------- */
 
@@ -1006,6 +1049,10 @@ export function useKraveil() {
         { id: `${id}-user`, role: "user", text: trimmed },
       ]);
       dispatchAgents({ t: "ask_sent", text: trimmed });
+      // A new request ends the previous speech, and only its own reply is read.
+      stopSpeech();
+      primeSpeech();
+      askedRef.current = new Set([id]);
       if (!send({ t: "ask", id, text: trimmed })) {
         setMessages((current) => [
           ...current,
@@ -1013,7 +1060,7 @@ export function useKraveil() {
         ]);
       }
     },
-    [busy, send],
+    [busy, send, stopSpeech],
   );
 
   /**
@@ -1098,15 +1145,19 @@ export function useKraveil() {
   }, []);
 
   const cancel = useCallback(() => {
+    // Stop means quiet too, including a reply that is still on its way.
+    askedRef.current.clear();
+    stopSpeech();
     if (!busy) return;
     setCancelling(true);
     if (!send({ t: "cancel" })) setCancelling(false);
-  }, [busy, send]);
+  }, [busy, send, stopSpeech]);
 
   const reset = useCallback(() => {
     if (busy) return;
+    stopSpeech();
     if (!send({ t: "reset" })) setMessages([]);
-  }, [busy, send]);
+  }, [busy, send, stopSpeech]);
 
   // `mode` is a preference. The server resolves it against what is actually
   // installed and keyed, and answers with a `started` frame naming the
@@ -1114,6 +1165,7 @@ export function useKraveil() {
   // here would be a guess the UI then presented as fact.
   const startVoice = useCallback(
     (mode: "local" | "live" | "auto" = "auto") => {
+      stopSpeech();
       setVoiceError("");
       setVoiceStopping(false);
       setVoicePhase("starting");
@@ -1170,7 +1222,7 @@ export function useKraveil() {
         },
       );
     },
-    [send],
+    [send, stopSpeech],
   );
 
   const stopVoice = useCallback(() => {
@@ -1248,6 +1300,7 @@ export function useKraveil() {
     ask,
     run,
     cancel,
+    speaking,
     // Derived, not reconciled. "Cancelling" is only meaningful while a turn is
     // running, so anding it with `busy` makes that an invariant of the value
     // itself rather than something an effect has to keep true. The voice

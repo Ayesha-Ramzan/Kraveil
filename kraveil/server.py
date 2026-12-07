@@ -33,6 +33,7 @@ import collections
 import contextlib
 import ipaddress
 import json
+import re
 import threading
 from pathlib import Path
 from typing import Any, Callable, Optional
@@ -73,6 +74,104 @@ def _unauthorized(detail: str = "Invalid or missing token"):
     return HTTPException(status_code=401, detail=detail)
 
 
+MAX_SPEAK_CHARS = 20_000   # cut to voice.max_reply_chars in _speech_parts
+LEVEL_STEP_BYTES = 2400    # 50 ms of PCM16 mono 24 kHz
+
+
+def _synthesize(text: str) -> Optional[bytes]:
+    """`voice.synthesize` (engine). Any problem is silence, never an error; the
+    reply text is not logged."""
+    try:
+        from . import voice
+
+        return voice.synthesize(text)
+    except Exception as exc:
+        audit.record("web.speak_failed", error=type(exc).__name__)
+        return None
+
+
+SPEECH_PART_CHARS = 220   # later parts: fewer requests, each ready before it is due
+
+
+def _speech_parts(text: str) -> list[str]:
+    """What will be read, in pieces: the first sentence alone so speech starts
+    soon, the rest grouped. The engine's cap applies to the WHOLE reply here;
+    `synthesize` alone would apply it to each piece."""
+    try:
+        from . import voice
+
+        if not voice.VoiceConfig.from_settings().speak_replies:
+            return []
+        limit = max(1, voice.VoiceConfig.from_settings().max_reply_chars)
+        spoken = voice._shorten_for_speech(voice._plain_for_speech(text), limit)
+    except Exception as exc:
+        audit.record("web.speak_failed", error=type(exc).__name__)
+        return []
+    parts: list[str] = []
+    # `۔` is the Urdu full stop.
+    for sentence in filter(None, re.split(r"(?<=[.!?…۔])\s+", spoken)):
+        if len(parts) > 1 and len(parts[-1]) + len(sentence) < SPEECH_PART_CHARS:
+            parts[-1] += f" {sentence}"
+        else:
+            parts.append(sentence)
+    return parts
+
+
+def _levels(chunk: bytes) -> dict[str, list[float]]:
+    """Loudness and brightness per 50 ms, as `analyse` in the page's
+    `lib/visemes.ts` measures them."""
+    samples = memoryview(chunk[: len(chunk) // 2 * 2]).cast("h")
+    step = LEVEL_STEP_BYTES // 2
+    levels, bright = [], []
+    for at in range(0, len(samples), step):
+        part = samples[at : at + step]
+        rms = (sum(s * s for s in part) / len(part)) ** 0.5
+        change = sum(abs(b - a) for a, b in zip(part, part[1:])) / len(part)
+        levels.append(round(min(1.0, rms / 32768 * 4), 2))
+        bright.append(round(change / rms, 2) if rms else 0.0)
+    return {"levels": levels, "bright": bright}
+
+
+class _TapQueue:
+    """The Live audio queue, reporting each chunk as the speaker takes it."""
+
+    def __init__(self, inner: Any, report: Callable[[dict], None]) -> None:
+        self._inner, self._report = inner, report
+
+    async def get(self) -> Any:
+        chunk = await self._inner.get()
+        if chunk:
+            self._report(_levels(chunk))
+        return chunk
+
+    def get_nowait(self) -> Any:   # barge-in drains through here
+        return self._inner.get_nowait()
+
+
+class _LevelSink:
+    """A Live audio sink that also tells the page how loud it is, so the
+    portrait's lips can follow audio the browser never hears."""
+
+    def __init__(self, inner: Any, report: Callable[[dict], None]) -> None:
+        self._inner, self._report = inner, report
+
+    async def play(self, audio_queue: Any, stop: Any) -> None:
+        await self._inner.play(_TapQueue(audio_queue, self._report), stop)
+
+    def interrupt(self) -> None:
+        self._inner.interrupt()
+        self._report(_levels(b""))
+
+
+def _laptop_sink(session: Any) -> Any:
+    from . import live
+
+    return _LevelSink(
+        live.SoundDeviceSink(),
+        lambda heard: session.emit("voice_level", **heard),
+    )
+
+
 def create_app(token: str | None = None) -> Any:
     """Build the FastAPI application.
 
@@ -80,7 +179,7 @@ def create_app(token: str | None = None) -> Any:
     machine without the web extras installed.
     """
     from fastapi import Depends, FastAPI, Request, WebSocket, WebSocketDisconnect
-    from fastapi.responses import FileResponse, JSONResponse
+    from fastapi.responses import FileResponse, JSONResponse, Response
     from fastapi.staticfiles import StaticFiles
 
     expected = token or webauth.issue_token()
@@ -718,6 +817,34 @@ def create_app(token: str | None = None) -> Any:
             fut.add_done_callback(lambda f: f.exception())      # never an unretrieved error
             return _test_result(False, "timeout", entry["label"])
 
+    async def _speak_text(request: Any) -> Optional[str]:
+        try:
+            body = await request.json()
+        except Exception:
+            return None
+        text = body.get("text") if isinstance(body, dict) else None
+        if not isinstance(text, str) or not text.strip() or len(text) > MAX_SPEAK_CHARS:
+            return None
+        return text
+
+    @app.post("/api/speak/parts", dependencies=auth)
+    async def api_speak_parts(request: Request) -> Any:
+        text = await _speak_text(request)
+        if text is None:
+            return JSONResponse({"detail": "Expected {text}"}, status_code=400)
+        return {"parts": _speech_parts(text)}
+
+    @app.post("/api/speak", dependencies=auth)
+    async def api_speak(request: Request) -> Any:
+        """One part as WAV. 204 means "text only", whatever the reason."""
+        text = await _speak_text(request)
+        if text is None:
+            return JSONResponse({"detail": "Expected {text}"}, status_code=400)
+        audio = await asyncio.to_thread(_synthesize, text)
+        if not audio:
+            return Response(status_code=204)
+        return Response(audio, media_type="audio/wav", headers={"Cache-Control": "no-store"})
+
     @app.get("/api/settings", dependencies=auth)
     def api_settings() -> dict[str, Any]:
         return {"settings": _redacted_settings()}
@@ -1233,7 +1360,8 @@ def create_app(token: str | None = None) -> Any:
                         reader.start()
                     else:
                         live = LiveSession(
-                            observer=voice_observer, confirmer=voice_confirmer, **extra,
+                            observer=voice_observer, confirmer=voice_confirmer,
+                            sink=_laptop_sink(session), **extra,
                         )
                     voice_box["session"] = live
                     voice_box["info"] = {
