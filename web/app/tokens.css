@@ -1,14 +1,15 @@
 /*
  * Design tokens: the single place the look and feel is defined.
  *
- * Kraveil v2, "Command Constellation" (brief: kb/design/kraveil-v2-ui.md).
- * Obsidian canvas, liquid-chrome text, laser red reserved for what is LIVE or
- * an ACTION. Red is never decoration on an idle thing.
+ * Kraveil v2 "Command Constellation" (kb/design/kraveil-v2-ui.md) is the dark
+ * palette in :root below; v3 "Orchestrator portrait" (kb/design/kraveil-v3-ui.md)
+ * adds the light theme, the default, in its own block after it. Obsidian or
+ * white canvas, laser red reserved for what is LIVE or an ACTION. Red is never
+ * decoration on an idle thing.
  *
  * No component hardcodes a colour, radius, duration or z-index. If you are
  * about to write a hex value inside a component, add a token here instead.
- * Dark only: the brief makes a light "chrome" theme optional, and shipping a
- * second palette we do not verify would be worse than shipping one.
+ * Both palettes are verified by scripts/check_contrast.mjs (AA, every pair).
  */
 
 :root {
@@ -207,6 +208,114 @@
   --dock-height: 3.5rem;
   --content-max: 84rem;
   --stream-max: 50rem;
+
+  /* -- v3 layout (both themes) ------------------------------------------ */
+  /* The portrait stage (v3 home): node discs, labels and the red lines drawn
+     over the picture. The picture itself is transparent, so it sits on the page
+     ground in either theme; these are the dark values, the light ones follow
+     in the light theme block below. */
+  --portrait-bg: #0e0e11;
+  --portrait-ink: #f3f1f0;
+  --portrait-muted: #929da7;
+  --portrait-accent: #ff5c5c;
+  --portrait-idle: #929da7;
+  --portrait-waiting: #ff6a4d;
+  --portrait-failed: #ff7b8b;
+  --card-radius: 1.5rem;
+  /* The command deck (command bar + dock) at the bottom: a pane stops above it. */
+  --deck-max: 46rem;
+  --deck-height: 9.75rem;
+}
+
+/*
+ * Kraveil v3, "Orchestrator portrait": the LIGHT theme, the default (the
+ * brief: kb/design/kraveil-v3-ui.md). Same token names as above, so no
+ * component changes colour by theme; the v2 dark values stay in :root and are
+ * the toggle in Settings. `data-theme` is set on <html> before first paint
+ * (layout.tsx), so there is no flash of the wrong theme.
+ *
+ * Text pairs here are checked in BOTH themes by scripts/check_contrast.mjs.
+ * Red on white needs the darker --accent; --laser is the fill.
+ */
+[data-theme="light"] {
+  color-scheme: light;
+
+  --bg: #ffffff;
+  --surface: #fafafb;
+  --surface-raised: #ffffff;
+  --surface-sunken: #f2f2f4;
+  --border: #e7e7eb;
+  --border-strong: #cfcfd6;
+
+  --glass: rgba(255, 255, 255, 0.88);
+  --glass-strong: rgba(255, 255, 255, 0.97);
+  --glass-border: rgba(20, 20, 30, 0.1);
+  --glass-highlight: rgba(20, 20, 30, 0.05);
+  --scrim: rgba(20, 20, 30, 0.38);
+
+  --aurora-1: rgba(212, 21, 20, 0.05);
+  --aurora-2: rgba(255, 255, 255, 0);
+  --grain-opacity: 0;
+
+  --panel: #f4f3f2;
+  --panel-border: #d9d6d4;
+
+  --text-strong: #0b0b0f;
+  --text: #1c1c22;
+  --text-muted: #4b4e57;
+  --text-faint: #5d616b;
+
+  --accent: #c8130f;
+  --accent-hover: #a40f0c;
+  --accent-contrast: #ffffff;
+  --accent-dim: rgba(212, 21, 20, 0.09);
+  --accent-line: rgba(212, 21, 20, 0.42);
+  --accent-2: #1c1c22;
+  --accent-2-dim: rgba(20, 20, 30, 0.07);
+  --gradient-accent: linear-gradient(135deg, #e5201e 0%, #bd1011 100%);
+  --gradient-accent-contrast: #ffffff;
+  --gradient-chrome: linear-gradient(180deg, #0b0b0f 0%, #2b2b33 100%);
+
+  --glow: 0 0 0 1px var(--accent-line), 0 4px 18px rgba(212, 21, 20, 0.22);
+  --glow-soft: 0 2px 12px rgba(212, 21, 20, 0.16);
+  --glow-2: 0 2px 12px rgba(20, 20, 30, 0.12);
+
+  --safe: var(--text-muted);
+  --moderate: #8a5600;
+  --destructive: #b03a07;
+  --critical: #c0183a;
+  --safe-dim: rgba(75, 78, 87, 0.08);
+  --moderate-dim: rgba(138, 86, 0, 0.1);
+  --destructive-dim: rgba(176, 58, 7, 0.09);
+  --critical-dim: rgba(192, 24, 58, 0.09);
+  --critical-contrast: #ffffff;
+
+  --ink-on-coral: #ffffff;
+  --portrait-bg: #ffffff;
+  --portrait-ink: #0b0b0f;
+  --portrait-muted: #4b4e57;
+  --portrait-accent: #c8130f;
+  --portrait-idle: #5d616b;
+  --portrait-waiting: #b8420a;
+  --portrait-failed: #c0183a;
+  --halo-hot: radial-gradient(circle, rgb(var(--laser-rgb) / 0.28) 0%, rgb(var(--laser-rgb) / 0.07) 45%, transparent 70%);
+  --halo-core: radial-gradient(circle, rgb(var(--laser-rgb) / 0.3) 0%, rgb(var(--laser-rgb) / 0.08) 42%, transparent 70%);
+  --halo-idle: radial-gradient(circle, rgb(20 20 30 / 0.06), transparent 70%);
+  /* Opaque: at 0.99 the portrait behind a pane showed through as a ghost. */
+  --pane-glass: linear-gradient(180deg, rgb(255 255 255), rgb(250 250 252));
+  --pane-hairline: 0 0 0 1px rgb(20 20 30 / 0.1);
+  --stage-haze: radial-gradient(ellipse 60% 55% at 50% 58%, rgb(212 21 20 / 0.04) 0%, transparent 72%);
+
+  /* Coral means "waiting for you", and as text on white it needs the deeper tone. */
+  --coral: #b8420a;
+  --state-idle: #5d616b;
+  --state-thinking: var(--text);
+  --state-done: #0b0b0f;
+  --state-failed: #c0183a;
+
+  --shadow-card: 0 1px 2px rgba(20, 20, 30, 0.06), 0 6px 20px rgba(20, 20, 30, 0.07);
+  --shadow-panel: 0 24px 64px rgba(20, 20, 30, 0.22);
+  --shadow-dock: 0 8px 28px rgba(20, 20, 30, 0.12), 0 0 0 1px var(--glass-border);
 }
 
 /* Tailwind v4 reads its palette from these, so `bg-surface`, `text-muted`,

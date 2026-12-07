@@ -84,7 +84,7 @@ function Clock() {
   return (
     <time
       dateTime={now.toISOString()}
-      className="tabular-nums text-[length:var(--text-sm)] text-[var(--text-muted)]"
+      className="font-[family-name:var(--font-mono)] tabular-nums text-[length:var(--text-sm)] font-bold text-[var(--text-strong)]"
     >
       {now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
     </time>
@@ -134,9 +134,14 @@ export function Hud({
       </button>
 
       <span
-        className="flex min-w-0 shrink-0 items-center gap-2 text-[length:var(--text-xs)]"
+        className="flex min-w-0 shrink-0 items-center gap-2 rounded-[var(--radius-full)] border px-2.5 py-0.5 text-[length:var(--text-xs)]"
         title={status.label}
         role="status"
+        style={{
+          // The mockup's "Connected" pill: red dot, pale red fill.
+          borderColor: connection === "open" ? "var(--accent-line)" : "transparent",
+          background: connection === "open" ? "var(--accent-dim)" : "transparent",
+        }}
       >
         <span
           aria-hidden
@@ -151,9 +156,9 @@ export function Hud({
           }}
         />
         {/* The word is always there for anything but a healthy link; colour is
-            never the only signal. */}
+            never the only signal. On a phone a healthy link is the dot alone. */}
         <span
-          className={connection === "open" ? "hidden lg:inline" : ""}
+          className={connection === "open" ? "hidden sm:inline" : ""}
           style={{ color: status.colour }}
         >
           {status.label}
@@ -206,12 +211,14 @@ export function Hud({
             style={{
               transition: "all var(--motion-fast) var(--ease)",
               borderColor: voiceActive ? "var(--accent)" : "var(--border-strong)",
-              background: voiceActive ? "var(--accent-dim)" : "transparent",
+              background: voiceActive ? "var(--accent-dim)" : "var(--surface-raised)",
               boxShadow: voiceActive ? "var(--glow-soft)" : undefined,
-              color: voiceActive ? "var(--accent)" : "var(--text-muted)",
+              color: voiceActive ? "var(--accent)" : "var(--text)",
             }}
           >
-            <Icon name="mic" size={14} />
+            <span style={{ color: "var(--accent)", display: "flex" }}>
+              <Icon name="mic" size={14} />
+            </span>
             <span className="hidden sm:inline">{voiceActive ? "Live" : "Voice"}</span>
             {voiceActive && (
               <span
@@ -271,20 +278,18 @@ export function Dock({
   };
 
   return (
-    <nav
-      aria-label="Modules"
-      className="fixed bottom-0 left-0 right-0 sm:bottom-4 sm:left-1/2 sm:right-auto sm:-translate-x-1/2"
-      style={{ zIndex: "var(--z-dock)" as unknown as number }}
-    >
+    <nav aria-label="Modules" className="flex max-w-full justify-center">
       <div
         ref={listRef}
         onKeyDown={onKeyDown}
         className={classNames(
-          "glass glass-strong no-scrollbar flex items-center gap-0.5 overflow-x-auto px-2",
-          // Phone: a full-width bottom bar. Desktop: a floating chrome capsule
-          // at the bottom centre, directly under the composer (one deck).
-          "max-sm:rounded-none max-sm:border-x-0 max-sm:border-b-0",
-          "sm:overflow-visible sm:rounded-[var(--radius-full)] sm:px-3 sm:py-1.5",
+          // One rounded capsule under the composer (the Deck places it). On a
+          // phone it is as wide as the screen and scrolls sideways: all 14
+          // icons stay 44px targets instead of shrinking.
+          // Overflow is visible from md up so the hover labels are not clipped;
+          // below it the labels are off anyway and the row scrolls.
+          "glass glass-strong no-scrollbar flex w-max max-w-full items-center gap-0.5 max-md:overflow-x-auto",
+          "rounded-[var(--radius-full)] px-2 py-1 sm:px-3 sm:py-1.5",
         )}
         style={{ boxShadow: "var(--shadow-dock)", minHeight: "var(--dock-height)" }}
       >
@@ -331,7 +336,7 @@ export function Dock({
               )}
               <span
                 role="presentation"
-                className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-3 hidden -translate-x-1/2 whitespace-nowrap rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--surface-raised)] px-2 py-1 text-[length:var(--text-xs)] text-[var(--text)] shadow-lg group-hover:sm:block group-focus-visible:sm:block"
+                className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-3 hidden -translate-x-1/2 whitespace-nowrap rounded-[var(--radius-sm)] border border-[var(--border)] bg-[var(--surface-raised)] px-2 py-1 text-[length:var(--text-xs)] text-[var(--text)] shadow-lg group-hover:md:block group-focus-visible:md:block"
               >
                 {mod.label}
                 {mod.soon ? " · soon" : ""}
@@ -341,6 +346,30 @@ export function Dock({
         })}
       </div>
     </nav>
+  );
+}
+
+/* -- deck ------------------------------------------------------------- */
+
+/**
+ * The command deck: the command bar with the dock under it, fixed at the
+ * bottom centre. It sits ABOVE an open pane (z-pane + 1) so the voice Stop
+ * button and the composer are never hidden by a pane, and below the palette and
+ * the confirmation overlay. `pointer-events-none` on the wrapper lets clicks
+ * fall through the empty sides to the page.
+ */
+export function Deck({ composer, dock }: { composer: ReactNode; dock: ReactNode }) {
+  return (
+    <div
+      data-deck
+      className="pointer-events-none fixed inset-x-0 bottom-0 flex flex-col items-center gap-2 px-2 pb-2 sm:pb-3"
+      style={{ zIndex: "calc(var(--z-pane) + 1)" as unknown as number }}
+    >
+      <div className="pointer-events-auto w-full" style={{ maxWidth: "var(--deck-max)" }}>
+        {composer}
+      </div>
+      <div className="pointer-events-auto max-w-full">{dock}</div>
+    </div>
   );
 }
 

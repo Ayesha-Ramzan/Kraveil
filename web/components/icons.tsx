@@ -36,9 +36,35 @@ export type IconName =
   | "schedule"
   | "habits"
   | "proposals"
-  | "models";
+  | "models"
+  | "shield"
+  | "target"
+  | "spark";
 
 const PATHS: Record<IconName, React.ReactNode> = {
+  // Agent icons (v3 portrait nodes): a shield with a check (Reviewer).
+  shield: (
+    <>
+      <path d="M12 3 5 6v5.5c0 4.4 3 7.8 7 9.5 4-1.7 7-5.1 7-9.5V6z" />
+      <path d="m9 12 2 2 4-4" />
+    </>
+  ),
+  // A crosshair (System-ops).
+  target: (
+    <>
+      <circle cx="12" cy="12" r="6" />
+      <circle cx="12" cy="12" r="1.6" />
+      <path d="M12 2v4M12 18v4M2 12h4M18 12h4" />
+    </>
+  ),
+  // A sprout (Growth).
+  spark: (
+    <>
+      <path d="M12 21v-9" />
+      <path d="M12 12c0-4 3-6 7-6 0 4-3 6-7 6z" />
+      <path d="M12 15c0-3-2.5-5-6-5 0 3 2.5 5 6 5z" />
+    </>
+  ),
   // A checklist with a rising line through it: sequence plus progress, which
   // is what a routine is.
   habits: (

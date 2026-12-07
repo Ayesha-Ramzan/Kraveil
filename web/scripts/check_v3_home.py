@@ -1,0 +1,246 @@
+#!/usr/bin/env python
+"""Check the v3 home, the dock panes and the theme on a MOCKED server.
+
+No `kraveil serve` needed: it serves `kraveil/web-dist/` itself and answers the
+websocket and the handful of REST calls the home makes, so it can prove things a
+live server rarely produces on demand (a waiting agent, a pending confirmation
+while a pane is open). For each viewport and theme it requires:
+
+* no sideways scroll, nothing sticking out, every control >= 40px on a phone
+  (reuses the probe of check_phone_layout.py),
+* the dock lists all 14 modules, each with an accessible name, and each opens a pane,
+* TRY ASKING sends the PROMPT (not the label) over the socket,
+* the conversation stays reachable after a turn (the transcript replaces TRY ASKING),
+* a pending confirmation is the topmost thing on screen, even with a pane open,
+* the agent nodes are real buttons that open the agent pane,
+* the theme choice persists across a reload and starts light.
+
+    .venv/bin/python web/scripts/check_v3_home.py [--shots DIR]
+
+Uses system Chrome (/usr/sbin/google-chrome-stable or $CHROME). Exits non-zero on any failure.
+"""
+from __future__ import annotations
+
+import functools
+import http.server
+import importlib.util
+import json
+import os
+import pathlib
+import sys
+import threading
+import time
+
+from playwright.sync_api import sync_playwright
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+DIST = ROOT / "kraveil" / "web-dist"
+CHROME = os.environ.get("CHROME", "/usr/sbin/google-chrome-stable")
+SIZES = [(390, 844), (1440, 900), (1920, 1080)]
+THEMES = ["light", "dark"]
+MODULES = ["windows", "apps", "files", "screen", "system", "control", "habits", "schedule",
+           "phones", "proposals", "models", "brain", "activity", "settings"]
+
+spec = importlib.util.spec_from_file_location("cpl", str(ROOT / "web/scripts/check_phone_layout.py"))
+cpl = importlib.util.module_from_spec(spec)
+sys.modules["cpl"] = cpl
+spec.loader.exec_module(cpl)
+
+HELLO = {"t": "hello", "session_id": "s1", "assistant_name": "Kraveil", "skills": 123,
+         "provider": "gemini", "model": "gemini-3.5-flash-lite", "environment": "niri", "local_client": True}
+AGENTS = {"orchestrator_enabled": True, "agents": [
+    {"name": "orchestrator", "purpose": "Plans and delegates", "model": "m", "tools": 20},
+    {"name": "system-ops", "purpose": "Machine tasks", "model": "m", "tools": 12},
+    {"name": "research", "purpose": "Looks things up", "model": "m", "tools": 5},
+    {"name": "reviewer", "purpose": "Checks work", "model": "m", "tools": 4}]}
+
+failures: list[str] = []
+
+
+def expect(cond: bool, msg: str) -> None:
+    print(("  ok   " if cond else "  FAIL ") + msg)
+    if not cond:
+        failures.append(msg)
+
+
+def start_server() -> int:
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(DIST))
+    handler.log_message = lambda *a, **k: None  # type: ignore[method-assign]
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv.server_address[1]
+
+
+def install(page, sent: list, scenario: dict) -> None:
+    def on_ws(ws):
+        ws.send(json.dumps(HELLO))
+
+        def on_message(raw):
+            try:
+                msg = json.loads(raw)
+            except Exception:
+                return
+            sent.append(msg)
+            if msg.get("t") == "ask":
+                tid = msg["id"]
+                ws.send(json.dumps({"t": "turn_start", "id": tid}))
+                ws.send(json.dumps({"t": "tool_call", "id": tid, "call_id": "c1", "name": "disk_usage",
+                                    "args": {}, "display": "disk_usage"}))
+                if scenario.get("confirm"):
+                    ws.send(json.dumps({"t": "confirm_request", "id": tid, "confirm_id": "k1",
+                                        "action": "Delete the cache folder", "detail": "~/.cache/x",
+                                        "danger": "destructive", "timeout": 120}))
+                    return
+                ws.send(json.dumps({"t": "answer", "id": tid, "text": "You are using 42 GB."}))
+                ws.send(json.dumps({"t": "turn_end", "id": tid, "iterations": 1}))
+
+        ws.on_message(on_message)
+
+    page.route_web_socket("**/ws*", on_ws)
+
+    def api(route):
+        u = route.request.url.split("?")[0]
+        if u.endswith("/api/agents"):
+            return route.fulfill(json=AGENTS)
+        if u.endswith("/api/agents/state"):
+            return route.fulfill(json={"states": []})
+        if u.endswith("/api/voice"):
+            return route.fulfill(json={"stt_backend": "w", "stt_model": "b", "tts_available": True, "live_configured": True})
+        if u.endswith("/api/setup/checks"):
+            return route.fulfill(json={"first_run": False, "completed": True, "checks": []})
+        if u.endswith("/api/proposals"):
+            return route.fulfill(json={"proposals": []})
+        return route.fulfill(json={}, status=404)
+
+    page.route("**/api/**", api)
+
+
+def goto(page, port: int, frag: str = "") -> None:
+    page.goto(f"http://127.0.0.1:{port}/?token=x&r={time.time()}" + (f"#{frag}" if frag else ""))
+    page.wait_for_timeout(900)
+
+
+def main() -> int:
+    shots = pathlib.Path(sys.argv[sys.argv.index("--shots") + 1]) if "--shots" in sys.argv else None
+    if shots:
+        shots.mkdir(parents=True, exist_ok=True)
+    port = start_server()
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=CHROME, args=["--no-sandbox"])
+        for (w, h) in SIZES:
+            phone = w < 640
+            for theme in THEMES:
+                tag = f"{w}x{h} {theme}"
+                print(f"{tag}")
+                ctx = browser.new_context(viewport={"width": w, "height": h})
+                if theme == "dark":
+                    ctx.add_init_script("localStorage.setItem('kraveil.theme','dark')")
+                page = ctx.new_page()
+                sent: list = []
+                scenario: dict = {}
+                install(page, sent, scenario)
+                errors: list[str] = []
+                page.on("pageerror", lambda e: errors.append(str(e)[:160]))
+                goto(page, port)
+
+                expect(page.evaluate("document.documentElement.dataset.theme") == theme, f"{tag}: starts in {theme}")
+                r = page.evaluate(cpl.PROBE, [cpl.MIN_TARGET, phone])
+                expect(r["pageOverflow"] <= 1 and not r["stickout"] and not r["small"],
+                       f"{tag}: home fits ({r['pageOverflow']}px, {r['stickout']}, {r['small']})")
+                dock = page.locator("nav[aria-label=Modules] button[data-dock]")
+                expect(dock.count() == 14, f"{tag}: 14 dock buttons ({dock.count()})")
+                names = [dock.nth(i).get_attribute("aria-label") or "" for i in range(dock.count())]
+                expect(all(names), f"{tag}: every dock icon has an accessible name")
+                nodes = page.locator("[data-agent-node]")
+                expect(nodes.count() == 4, f"{tag}: 4 agent buttons ({nodes.count()})")
+                if shots:
+                    page.screenshot(path=str(shots / f"{w}x{h}-{theme}-home.png"))
+
+                # TRY ASKING sends the prompt, not the label.
+                page.get_by_role("button", name="What's eating CPU?").click()
+                page.wait_for_timeout(500)
+                asks = [m for m in sent if m.get("t") == "ask"]
+                expect(bool(asks) and asks[-1]["text"] == "Which processes are eating CPU right now?",
+                       f"{tag}: TRY ASKING sends the prompt ({asks[-1]['text'][:30] if asks else None})")
+                expect("You are using 42 GB." in page.inner_text("body"), f"{tag}: the answer is shown after a turn")
+                expect(page.get_by_text("Try asking").count() == 0, f"{tag}: TRY ASKING gives way to the transcript")
+                r = page.evaluate(cpl.PROBE, [cpl.MIN_TARGET, phone])
+                expect(r["pageOverflow"] <= 1 and not r["stickout"] and not r["small"],
+                       f"{tag}: home with a conversation fits ({r['stickout']}, {r['small']})")
+                if shots:
+                    page.screenshot(path=str(shots / f"{w}x{h}-{theme}-conversation.png"))
+
+                # Agent node opens the agent pane.
+                page.locator("[data-agent-node=research]").click()
+                page.wait_for_timeout(400)
+                expect(page.locator("[role=dialog]").count() == 1, f"{tag}: an agent node opens its pane")
+                page.keyboard.press("Escape")
+                page.wait_for_timeout(300)
+                expect(page.locator("[role=dialog]").count() == 0, f"{tag}: Esc closes it")
+
+                # Every dock icon opens a pane that fits.
+                for i, mod in enumerate(MODULES):
+                    page.locator(f"nav[aria-label=Modules] button[data-dock={mod}]").click()
+                    page.wait_for_timeout(450)
+                    r = page.evaluate(cpl.PROBE, [cpl.MIN_TARGET, phone])
+                    ok = r["dialog"] and r["pageOverflow"] <= 1 and not r["stickout"] and not r["small"] and not r["unscrollable"]
+                    expect(ok, f"{tag}: dock '{mod}' opens a pane that fits {'' if ok else r}")
+                    if shots and mod in ("settings", "apps", "models", "activity", "phones", "brain"):
+                        page.screenshot(path=str(shots / f"{w}x{h}-{theme}-pane-{mod}.png"))
+                page.keyboard.press("Escape")
+                expect(not errors, f"{tag}: no page errors {errors[:2]}")
+                ctx.close()
+
+            # Pending confirmation stays on top, even with a pane open.
+            tag = f"{w}x{h} confirm"
+            ctx = browser.new_context(viewport={"width": w, "height": h})
+            page = ctx.new_page()
+            sent = []
+            scenario = {"confirm": True}
+            install(page, sent, scenario)
+            goto(page, port)
+            page.get_by_role("button", name="List open windows").click()
+            page.wait_for_timeout(600)
+            page.locator("nav[aria-label=Modules] button[data-dock=settings]").click()
+            page.wait_for_timeout(500)
+            top = page.evaluate("""() => {
+              // The OVERLAY card, not the inline one behind the pane: with a pane
+              // open the approval must be lifted above it.
+              const overlay = document.querySelector('[data-confirm-overlay]');
+              if (!overlay) return {inside: false, missing: true};
+              const card = overlay.querySelector('[data-confirm-card]') || overlay.firstElementChild;
+              const r = card.getBoundingClientRect();
+              const hit = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 20));
+              return {inside: !!hit && !!hit.closest('[data-confirm-overlay]'),
+                      top: r.top, bottom: r.bottom, vh: innerHeight};
+            }""")
+            expect(bool(top) and top["inside"], f"{tag}: a pending confirmation is topmost with a pane open ({top})")
+            if shots:
+                page.screenshot(path=str(shots / f"{w}x{h}-confirm-over-pane.png"))
+            ctx.close()
+
+        # Theme: default light, toggle to dark persists across a reload.
+        ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+        page = ctx.new_page()
+        install(page, [], {})
+        goto(page, port, "settings")
+        expect(page.evaluate("document.documentElement.dataset.theme") == "light", "theme: first visit is light")
+        page.get_by_role("button", name="Dark").click()
+        page.wait_for_timeout(300)
+        expect(page.evaluate("document.documentElement.dataset.theme") == "dark", "theme: Dark applies at once")
+        goto(page, port, "settings")
+        expect(page.evaluate("document.documentElement.dataset.theme") == "dark", "theme: dark persists across a reload")
+        page.get_by_role("button", name="Light").click()
+        page.wait_for_timeout(200)
+        goto(page, port, "settings")
+        expect(page.evaluate("document.documentElement.dataset.theme") == "light", "theme: back to light persists")
+        ctx.close()
+        browser.close()
+
+    print()
+    print(f"{len(failures)} failure(s)")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
