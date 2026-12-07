@@ -87,8 +87,11 @@ DEFAULT_SETTINGS: dict[str, Any] = {
         "mode": "auto",
         # The exact voice the Windows build used.
         "tts_voice": "en-US-GuyNeural",
-        # Gemini Live's voice, as in the original.
-        "live_voice": "Charon",
+        # The Gemini voice, for Live sessions and for spoken text replies
+        # (voice.synthesize). Female by owner choice (#33).
+        "live_voice": "Aoede",
+        # Gemini model that speaks typed replies.
+        "synthesis_model": "gemini-3.1-flash-tts-preview",
         "speak_replies": True,
         # auto | faster-whisper | whisper.cpp | vosk | gemini
         "stt_backend": "auto",
