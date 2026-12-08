@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="assets/Kraveil_Lite_Logo.png" alt="Kraveil" width="260" />
+  <img src="assets/kraveil-ui.png" alt="Kraveil web UI" width="900" />
 
   <h1>Kraveil</h1>
   <p><strong>A Linux desktop AI assistant — voice, text, web UI and a phone app</strong></p>
