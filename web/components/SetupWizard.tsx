@@ -24,6 +24,7 @@ import {
   micLevel,
   modelAdvice,
   modelStepOk,
+  offerPrimary,
   parseChecks,
   parseTest,
   saveNote,
@@ -220,7 +221,8 @@ function ModelStep({
     () => (checks.choices.find((c) => !c.hasKey) ?? checks.choices[0])?.id ?? "",
   );
   const [key, setKey] = useState("");
-  const [busy, setBusy] = useState<"" | "save" | "test">("");
+  const [busy, setBusy] = useState<"" | "save" | "test" | "primary">("");
+  const [primaryError, setPrimaryError] = useState("");
   const [saved, setSaved] = useState<{ ok: boolean; message: string } | null>(null);
   const [tested, setTested] = useState<TestResult | null>(null);
   const latch = useRef(false);
@@ -236,6 +238,21 @@ function ModelStep({
       return { data, error: "" };
     } catch (exc) {
       return { data: null, error: exc instanceof Error ? exc.message : String(exc) };
+    }
+  };
+
+  const makePrimary = async () => {
+    if (latch.current) return;
+    latch.current = true;
+    setBusy("primary");
+    setPrimaryError("");
+    try {
+      const { error } = await call<unknown>("/api/setup/primary", { provider }, SAVE_DEADLINE_MS);
+      setPrimaryError(error);
+    } finally {
+      latch.current = false;
+      setBusy("");
+      onRecheck();          // also after a lost reply: show what the server has
     }
   };
 
@@ -282,7 +299,7 @@ function ModelStep({
       <h3 className="text-[length:var(--text-md)] font-semibold">Model provider</h3>
       {modelStepOk(checks) ? (
         <p role="status" className="text-[length:var(--text-sm)]" style={{ color: "var(--text)" }}>
-          Ready: {checks.usable.join(", ")}. Kraveil can answer.
+          Ready: {checks.chain.join(", ")}. Chat asks them in this order.
         </p>
       ) : (
         advice && <AdviceBlock advice={advice} onRetry={onRecheck} />
@@ -296,7 +313,7 @@ function ModelStep({
           <select
             id="setup-provider"
             value={provider}
-            onChange={(e) => { setProvider(e.target.value); setSaved(null); setTested(null); }}
+            onChange={(e) => { setProvider(e.target.value); setSaved(null); setTested(null); setPrimaryError(""); }}
             className="rounded-[var(--radius-full)] border border-[var(--border-strong)] bg-[var(--surface-sunken)] px-3.5 py-1.5 text-[length:var(--text-sm)] max-sm:min-h-10"
           >
             {checks.choices.map((c) => (
@@ -345,6 +362,23 @@ function ModelStep({
           {tested && (
             <p role="status" className="text-[length:var(--text-sm)]" style={{ color: tested.ok ? "var(--text)" : "var(--moderate)" }}>
               {tested.ok ? "✓ " : ""}{tested.message}
+            </p>
+          )}
+          {offerPrimary(checks, provider, saved, tested) && (
+            <div className="flex flex-col items-start gap-1.5">
+              <p className="text-[length:var(--text-sm)]" style={{ color: "var(--moderate)" }}>
+                {checks.chain.includes(provider)
+                  ? `${chosen?.label} is only a fallback for chat.`
+                  : `Chat does not use ${chosen?.label} yet.`}
+              </p>
+              <Button onClick={() => void makePrimary()} disabled={busy !== ""} variant="primary">
+                {busy === "primary" ? "Switching…" : `Use ${chosen?.label} for chat`}
+              </Button>
+            </div>
+          )}
+          {primaryError && (
+            <p role="alert" className="text-[length:var(--text-xs)]" style={{ color: "var(--critical)" }}>
+              {primaryError}
             </p>
           )}
           <p className="text-[length:var(--text-xs)] text-[var(--text-faint)]">

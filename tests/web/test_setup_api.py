@@ -16,6 +16,8 @@ SECRET = "sk-super-secret-value"
 
 
 class FakeFacade:
+    role_chain = None
+
     def __init__(self, usable, named=None):
         self.usable = usable
         self.named = named or {}
@@ -28,6 +30,17 @@ class FakeFacade:
 
     def providers(self):
         return list(self.usable)
+
+    def provider(self, name):
+        if name in self.named:
+            return self.named[name]
+        return SimpleNamespace(available=lambda: True) if name in self.usable else None
+
+    def resolve_role(self, role):
+        return "", self.role_chain
+
+    def reset_breaker(self):
+        return ""
 
     def status(self):
         return ("No LLM provider is configured.\n  more" if not self.usable
@@ -303,3 +316,69 @@ def test_checks_tell_the_ui_whether_key_entry_is_allowed(setup):
     ph = _client("127.0.0.1").get("/api/setup/checks",
                                   headers={"Authorization": f"Bearer {token}"}).json()["key_entry"]
     assert ph["allowed"] is False and "paired phone" in ph["reason"]
+
+
+# -- the chat chain (#32) ----------------------------------------------------
+
+@pytest.fixture
+def chain(setup, keystore, monkeypatch):
+    """The owner's case: gemini has a key but is not in provider_order."""
+    client, state = setup
+    monkeypatch.setattr(config, "_settings_cache", None)
+    state["usable"] = ["zen", "gemini"]
+    config.update_settings(lambda s: {**s, "llm": {
+        **s["llm"], "provider": "zen", "provider_order": ["zen", "cline"]}})
+    return client, state
+
+
+def _chain(client):
+    return client.get("/api/setup/checks", headers=HEAD).json()["providers"]["chain"]
+
+
+def _primary(client, provider="gemini", headers=HEAD):
+    return client.post("/api/setup/primary", json={"provider": provider}, headers=headers)
+
+
+def test_chain_leaves_out_a_provider_not_in_the_order(chain):
+    assert _chain(chain[0]) == ["zen"]
+
+
+def test_make_primary_puts_it_first_and_keeps_the_fallbacks(chain):
+    client, _ = chain
+    assert _primary(client).json() == {"ok": True, "chain": ["gemini", "zen"]}
+    assert config.get("llm.provider") == "gemini"
+    assert config.get("llm.provider_order") == ["gemini", "zen", "cline"]
+
+
+def test_make_primary_refuses_without_a_key_or_for_a_phone(chain):
+    from kraveil import webauth
+
+    client, state = chain
+    state["usable"] = ["zen"]
+    assert _primary(client).status_code == 409
+    state["usable"] = ["zen", "gemini"]
+    token, _e, _t = webauth.issue_ui_token("phone-3")
+    assert _primary(client, headers={"Authorization": f"Bearer {token}"}).status_code == 403
+    assert _primary(client, "nonsense").status_code == 400
+    assert config.get("llm.provider") == "zen"
+
+
+def test_a_role_chain_is_the_one_changed_and_its_refusal_is_shown(chain, monkeypatch):
+    from kraveil import usage
+
+    client, _ = chain
+    monkeypatch.setattr(FakeFacade, "role_chain", [("zen", "m1")])
+    monkeypatch.setattr(FakeFacade, "resolve_role", lambda self, r: ("orchestrator", self.role_chain))
+    assert _chain(client) == ["zen"]
+    saved = []
+    monkeypatch.setattr(usage, "set_role_chain", lambda role, entries, f: saved.append((role, entries)))
+    assert _primary(client).status_code == 200
+    assert saved == [("orchestrator", ["gemini", "zen:m1"])]
+
+    def refuse(*_):
+        raise ValueError("gemini is untested for tool calling")
+
+    monkeypatch.setattr(usage, "set_role_chain", refuse)
+    r = _primary(client)
+    assert r.status_code == 409 and "untested" in r.json()["detail"]
+    assert config.get("llm.provider") == "zen"
