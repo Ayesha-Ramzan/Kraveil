@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  desktopAdvice, micFailure, micLevel, modelAdvice, modelStepOk, parseChecks, shouldAutoOpen, summary,
+  desktopAdvice, micFailure, micLevel, modelAdvice, modelStepOk, offerPrimary, parseChecks, shouldAutoOpen, summary,
 } from "./setup.ts";
 
 const raw = (over: Record<string, unknown> = {}) => ({
@@ -33,7 +33,7 @@ test("garbage from the server never throws or opens anything", () => {
 test("model step passes with any usable provider and explains otherwise", () => {
   assert.equal(modelStepOk(parseChecks(raw())), false);
   assert.match(modelAdvice(parseChecks(raw()))!.fix, /cline auth|key/);
-  const ok = parseChecks(raw({ providers: { usable: ["gemini"] } }));
+  const ok = parseChecks(raw({ providers: { usable: ["gemini"], chain: ["gemini"] } }));
   assert.equal(modelStepOk(ok), true);
   assert.equal(modelAdvice(ok), null);
   assert.match(modelAdvice(parseChecks(raw({ providers: { error: "X" } })))!.fix, /doctor/);
@@ -68,7 +68,7 @@ test("summary is honest about what was skipped or broken", () => {
   assert.equal(s[1].text, "Skipped.");
   assert.match(s[2].text, /clipboard/);
   assert.equal(s[3].text, "Skipped.");
-  const good = summary(parseChecks(raw({ providers: { usable: ["gemini"] }, desktop: { missing: [] }, phones: 2 })), "ok", false);
+  const good = summary(parseChecks(raw({ providers: { usable: ["gemini"], chain: ["gemini"] }, desktop: { missing: [] }, phones: 2 })), "ok", false);
   assert.deepEqual(good.map((x) => x.state), ["ok", "ok", "ok", "ok"]);
 });
 
@@ -104,4 +104,18 @@ test("save note says saved, never the key, and flags an environment override", (
   assert.match(saveNote({ saved: true, shadowed: true }).message, /environment variable/);
   assert.equal(saveNote({}).ok, false);
   assert.equal(saveNote(null, "The key is empty").message, "The key is empty");
+});
+
+test("a key outside the chain is not ready, and is offered for chat", () => {
+  const c = parseChecks(raw({ providers: {
+    usable: ["zen", "gemini"], chain: ["zen"],
+    choices: [{ id: "gemini", label: "G", has_key: true }, { id: "zen", label: "Z", has_key: true }],
+  } }));
+  assert.equal(offerPrimary(c, "gemini", null, null), true);
+  assert.equal(offerPrimary(c, "gemini", { ok: true }, { ok: false }), false);
+  assert.equal(offerPrimary(c, "zen", null, { ok: true }), false);
+  const fallback = { ...c, chain: ["zen", "gemini"] };
+  assert.equal(offerPrimary(fallback, "gemini", null, null), false);
+  assert.equal(offerPrimary(fallback, "gemini", null, { ok: true }), true);
+  assert.match(modelAdvice({ ...c, chain: [] })!.cause, /not in the chat chain/);
 });

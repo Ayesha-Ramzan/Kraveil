@@ -817,6 +817,33 @@ def create_app(token: str | None = None) -> Any:
             fut.add_done_callback(lambda f: f.exception())      # never an unretrieved error
             return _test_result(False, "timeout", entry["label"])
 
+    #   POST /api/setup/primary {"provider"} -> {"ok", "chain"}
+    # A stored key is not enough: a provider outside the chain is never asked,
+    # so the wizard offers to put the chosen one first.
+    @app.post("/api/setup/primary", dependencies=auth)
+    async def api_setup_primary(request: Request) -> Any:
+        # It decides where the owner's prompts go: not for a paired phone.
+        if _principal_of(request) != "browser":
+            audit.record("web.setup_primary_refused")
+            return JSONResponse(
+                {"detail": "Only the owner's browser can choose the chat provider."},
+                status_code=403)
+        try:
+            body = await request.json()
+        except Exception:
+            body = None
+        if not isinstance(body, dict):
+            return JSONResponse({"detail": "Expected a JSON object"}, status_code=400)
+        entry = _setup_provider(str(body.get("provider") or ""))
+        if entry is None:
+            return JSONResponse({"detail": "Unknown provider"}, status_code=400)
+        try:
+            chain = _make_primary(entry["id"])
+        except ValueError as exc:
+            return JSONResponse({"detail": str(exc)}, status_code=409)
+        audit.record("web.setup_primary", provider=entry["id"])
+        return {"ok": True, "chain": chain}
+
     async def _speak_text(request: Any) -> Optional[str]:
         try:
             body = await request.json()
@@ -2581,6 +2608,61 @@ def _test_provider(provider_id: str) -> dict[str, Any]:
     return _test_result(True, "ok", label)
 
 
+def _chat_chain(facade: Any) -> list[str]:
+    """Providers a chat turn will try, in order (keys present).
+
+    Mirrors ``LLM._plan`` for the orchestrator without its breaker filter: a
+    provider cooling for a few minutes is still part of the setup.
+    """
+    _, role_chain = facade.resolve_role("orchestrator")
+    if role_chain is not None:
+        names = [name for name, _ in role_chain]
+    else:
+        configured = [str(n).lower() for n in (config.get("llm.provider_order") or [])]
+        names = [str(config.get("llm.provider", "zen")).lower(),
+                 *(configured or facade.providers())]
+    out: list[str] = []
+    for name in dict.fromkeys(names):
+        provider = facade.provider(name)
+        if provider is not None and provider.available():
+            out.append(name)
+    return out
+
+
+def _make_primary(provider_id: str) -> list[str]:
+    """Put one provider first for chat, keeping the others as fallbacks.
+
+    Raises ``ValueError`` (nothing written) when it cannot be used.
+    """
+    from . import llm, usage
+
+    facade = llm.client()
+    provider = facade.provider(provider_id)
+    if provider is None or not provider.available():
+        raise ValueError("No key is stored for this provider. Save one first.")
+    role, role_chain = facade.resolve_role("orchestrator")
+    if role_chain is not None:
+        # A model-role chain overrides the global order, so it is the one to
+        # change. Its own rules apply (the first model must be probed).
+        entries = [f"{n}:{m}" if m else n for n, m in role_chain]
+        mine = [e for e in entries if e.partition(":")[0] == provider_id] or [provider_id]
+        usage.set_role_chain(role, mine + [e for e in entries if e not in mine], facade)
+    else:
+        def mutate(settings: dict[str, Any]) -> None:
+            section = dict(settings.get("llm") or {})
+            order = [str(n).lower() for n in (section.get("provider_order") or [])]
+            if order:       # empty means "everything": leave it that way
+                old = str(section.get("provider") or "").lower()
+                section["provider_order"] = [
+                    n for n in dict.fromkeys([provider_id, old, *order]) if n]
+            section["provider"] = provider_id
+            settings["llm"] = section
+
+        config.update_settings(mutate)
+    facade.reset_breaker()      # an old cooldown must not skip the new choice
+    return _chat_chain(facade)
+
+
 def _wake_apply() -> None:
     """Make the listener match the settings: running iff "listen" is on and at
     least one trigger is. A running listener is restarted so new sensitivity or
@@ -2653,6 +2735,7 @@ def _setup_checks() -> dict[str, Any]:
         have = config.provider_key_status()
         out["providers"] = {
             "usable": usable, "status": facade.status().splitlines()[0],
+            "chain": _chat_chain(facade),
             # Which provider could take a key here, and whether one is stored
             # or set in the environment. Presence only, never a value.
             "choices": [{"id": c["id"], "label": c["label"],

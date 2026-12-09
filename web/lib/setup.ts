@@ -36,6 +36,8 @@ export interface Checks {
   firstRun: boolean;
   completed: boolean;
   usable: string[];
+  /** Providers chat will actually try, first one first. */
+  chain: string[];
   providerStatus: string;
   providerError: boolean;
   desktopSummary: string;
@@ -75,6 +77,7 @@ export function parseChecks(raw: unknown): Checks {
     firstRun: r.first_run === true,
     completed: r.completed === true,
     usable: (Array.isArray(providers.usable) ? providers.usable : []).map((p) => str(p, 40)).filter(Boolean),
+    chain: (Array.isArray(providers.chain) ? providers.chain : []).map((p) => str(p, 40)).filter(Boolean),
     providerStatus: str(providers.status),
     providerError: typeof providers.error === "string",
     desktopSummary: str(desktop.summary),
@@ -93,9 +96,25 @@ export function shouldAutoOpen(checks: Checks | null, dismissed: boolean): boole
   return !!checks && checks.firstRun && !dismissed;
 }
 
-/** The model step may be passed once any provider can answer; nothing else gates. */
+/** The model step may be passed once chat has a provider to ask; nothing else gates. */
 export function modelStepOk(checks: Checks | null): boolean {
-  return !!checks && checks.usable.length > 0;
+  return !!checks && checks.chain.length > 0;
+}
+
+/**
+ * Whether to offer "Use this provider for chat". Always for a stored key that
+ * chat never asks; for a fallback only once it was just saved or tested. Never
+ * after a failed test.
+ */
+export function offerPrimary(
+  checks: Checks,
+  provider: string,
+  saved: { ok: boolean } | null,
+  tested: { ok: boolean } | null,
+): boolean {
+  const chosen = checks.choices.find((c) => c.id === provider);
+  if (!chosen?.hasKey || checks.chain[0] === provider || tested?.ok === false) return false;
+  return !checks.chain.includes(provider) || saved?.ok === true || tested?.ok === true;
 }
 
 export interface Advice {
@@ -113,7 +132,14 @@ export function modelAdvice(checks: Checks | null): Advice | null {
       fix: "Run `kraveil doctor` in a terminal, then press Retry.",
     };
   }
-  if (checks.usable.length > 0) return null;
+  if (checks.chain.length > 0) return null;
+  if (checks.usable.length > 0) {
+    return {
+      what: "Chat does not use any provider that is set up.",
+      cause: `Set up but not in the chat chain: ${checks.usable.join(", ")}.`,
+      fix: "Pick a provider below, save its key if needed, then press \"Use … for chat\".",
+    };
+  }
   return {
     what: "No model provider is set up yet.",
     cause: "There is no API key and no signed-in Cline.",
@@ -204,7 +230,7 @@ export function summary(
     {
       label: "Model",
       state: model ? "ok" : "warn",
-      text: model ? `Ready: ${checks!.usable.join(", ")}` : "No provider yet. Kraveil cannot answer until you add one.",
+      text: model ? `Ready: ${checks!.chain.join(", ")}` : "No provider yet. Kraveil cannot answer until you add one.",
     },
     {
       label: "Microphone",
